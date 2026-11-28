@@ -1,5 +1,6 @@
 package com.wynnbridge;
 
+import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -29,155 +30,166 @@ public final class BridgeCommands {
 
 	public static void register(BridgeSocket socket, MailStore mailStore) {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-			var send = ClientCommandManager.literal("send")
-					.then(ClientCommandManager.argument("player", StringArgumentType.word())
-							.then(ClientCommandManager.argument("title", StringArgumentType.string())
-									.then(ClientCommandManager.argument("text", StringArgumentType.greedyString())
-											.executes(context -> sendMail(socket, context)))));
-
-			var inbox = ClientCommandManager.literal("inbox")
-					.executes(context -> listInbox(socket, mailStore, null, 1))
-					.then(inboxPage(socket, mailStore, null))
-					.then(ClientCommandManager.literal("unread")
-							.executes(context -> listInbox(socket, mailStore, Boolean.FALSE, 1))
-							.then(inboxPage(socket, mailStore, Boolean.FALSE)))
-					.then(ClientCommandManager.literal("read")
-							.executes(context -> listInbox(socket, mailStore, Boolean.TRUE, 1))
-							.then(inboxPage(socket, mailStore, Boolean.TRUE)));
-
-			var sent = ClientCommandManager.literal("sent")
-					.executes(context -> listSent(mailStore, 1))
-					.then(sentPage(mailStore));
-
-			var read = ClientCommandManager.literal("read")
-					.then(ClientCommandManager.literal("sent")
-							.then(ClientCommandManager.argument("number", IntegerArgumentType.integer(1))
-									.executes(context -> readSentMail(mailStore,
-											IntegerArgumentType.getInteger(context, "number")))))
-					.then(ClientCommandManager.argument("number", IntegerArgumentType.integer(1))
-							.executes(context -> readMail(socket, mailStore,
-									IntegerArgumentType.getInteger(context, "number"))));
-
-			var clear = ClientCommandManager.literal("clear")
-					.then(ClientCommandManager.literal("sent")
-							.then(ClientCommandManager.argument("target", StringArgumentType.word())
-									.executes(context -> clearSentMail(mailStore,
-											StringArgumentType.getString(context, "target")))))
-					.then(ClientCommandManager.argument("target", StringArgumentType.word())
-							.executes(context -> clearMail(socket, mailStore,
-									StringArgumentType.getString(context, "target"), null))
-							.then(ClientCommandManager.literal("from")
-									.then(ClientCommandManager.argument("player", StringArgumentType.word())
-											.executes(context -> clearMail(socket, mailStore,
-													StringArgumentType.getString(context, "target"),
-													StringArgumentType.getString(context, "player"))))));
-
-			dispatcher.register(ClientCommandManager.literal("mail")
-					.then(send)
-					.then(inbox)
-					.then(sent)
-					.then(read)
-					.then(clear));
-
-			dispatcher.register(ClientCommandManager.literal("bridge")
-					.then(ClientCommandManager.literal("join")
-							.executes(context -> {
-								FabricClientCommandSource source = context.getSource();
-								String link = clipboardLink();
-								if (link.isBlank()) {
-									feedback(source, "no bridge link in the clipboard");
-									return 0;
-								}
-								if (socket.applyLink(link)) {
-									feedback(source, "bridge link applied");
-									feedback(source, "connecting - check /bridge status");
-									return 1;
-								}
-								feedback(source, "invalid bridge link");
-								return 0;
-							}))
-					.then(ClientCommandManager.literal("config")
-							.executes(context -> {
-								WynnBridgeClient.client().execute(() -> WynnBridgeClient.client()
-										.setScreen(new BridgeConfigScreen(WynnBridgeClient.config())));
-								feedback(context.getSource(), "opening chat settings");
-								return 1;
-							}))
-					.then(ClientCommandManager.literal("status")
-							.executes(context -> {
-								FabricClientCommandSource source = context.getSource();
-								BridgeConfig config = WynnBridgeClient.config();
-								feedback(source, "bridge: " + (config.isConfigured() ? "configured" : "not configured"));
-								feedback(source, "connected: " + (socket.isAuthenticated() ? "yes" : "no"));
-								feedback(source, "unread mail: " + mailStore.unreadCount());
-								feedback(source, "chat: to discord " + (config.forwardGuildChat ? "on" : "off")
-										+ ", to game " + (config.showDiscordChat ? "on" : "off")
-										+ ", debug: " + (config.debugChat ? "on" : "off"));
-								feedback(source, "pattern: " + config.guildPattern);
-								feedback(source, "chat font: " + ChatBridgeHooks.chatFontName());
-								return 1;
-							}))
-					.then(ClientCommandManager.literal("reload")
-							.executes(context -> {
-								FabricClientCommandSource source = context.getSource();
-								BridgeConfig config = WynnBridgeClient.config();
-								config.reload();
-								feedback(source, "reloaded config/wynnbridge.json");
-								feedback(source, "bridge: " + (config.isConfigured() ? "configured" : "not configured"));
-								feedback(source, "chat: to discord " + (config.forwardGuildChat ? "on" : "off")
-										+ ", to game " + (config.showDiscordChat ? "on" : "off")
-										+ ", debug: " + (config.debugChat ? "on" : "off"));
-								feedback(source, "pattern: " + config.guildPattern);
-								feedback(source, "run /bridge reconnect if the settings changed");
-								return 1;
-							}))
-					.then(ClientCommandManager.literal("debug")
-							.then(ClientCommandManager.literal("on")
-									.executes(context -> {
-										BridgeConfig config = WynnBridgeClient.config();
-										config.debugChat = true;
-										config.save();
-										feedback(context.getSource(), "chat logging on - incoming lines appear as 'chat: <line>'");
-										return 1;
-									}))
-							.then(ClientCommandManager.literal("off")
-									.executes(context -> {
-										BridgeConfig config = WynnBridgeClient.config();
-										config.debugChat = false;
-										config.save();
-										feedback(context.getSource(), "chat logging off");
-										return 1;
-									})))
-					.then(ClientCommandManager.literal("pattern")
-							.then(ClientCommandManager.argument("regex", StringArgumentType.greedyString())
-									.executes(context -> {
-										BridgeConfig config = WynnBridgeClient.config();
-										String error = config.setPattern(StringArgumentType.getString(context, "regex"));
-										if (error != null) {
-											feedback(context.getSource(), "invalid regex: " + error);
-											return 0;
-										}
-										feedback(context.getSource(), "pattern set: " + config.guildPattern);
-										return 1;
-									})))
-					.then(ClientCommandManager.literal("reconnect")
-							.executes(context -> {
-								socket.reconnect();
-								feedback(context.getSource(), "reconnecting to the bridge");
-								return 1;
-							}))
-					.then(ClientCommandManager.literal("update")
-							.executes(context -> {
-								feedback(context.getSource(), "current version: " + BridgeUpdater.currentVersion());
-								BridgeUpdater.checkAndInstall();
-								return 1;
-							}))
-					.then(ClientCommandManager.literal("help")
-							.executes(context -> {
-								showHelp(context.getSource());
-								return 1;
-							})));
+			registerMail(dispatcher, socket, mailStore);
+			registerBridge(dispatcher, socket, mailStore);
 		});
+	}
+
+	/** The {@code /mail} command tree. */
+	private static void registerMail(CommandDispatcher<FabricClientCommandSource> dispatcher,
+			BridgeSocket socket, MailStore mailStore) {
+		var send = ClientCommandManager.literal("send")
+				.then(ClientCommandManager.argument("player", StringArgumentType.word())
+						.then(ClientCommandManager.argument("title", StringArgumentType.string())
+								.then(ClientCommandManager.argument("text", StringArgumentType.greedyString())
+										.executes(context -> sendMail(socket, context)))));
+
+		var inbox = ClientCommandManager.literal("inbox")
+				.executes(context -> listInbox(socket, mailStore, null, 1))
+				.then(inboxPage(socket, mailStore, null))
+				.then(ClientCommandManager.literal("unread")
+						.executes(context -> listInbox(socket, mailStore, Boolean.FALSE, 1))
+						.then(inboxPage(socket, mailStore, Boolean.FALSE)))
+				.then(ClientCommandManager.literal("read")
+						.executes(context -> listInbox(socket, mailStore, Boolean.TRUE, 1))
+						.then(inboxPage(socket, mailStore, Boolean.TRUE)));
+
+		var sent = ClientCommandManager.literal("sent")
+				.executes(context -> listSent(mailStore, 1))
+				.then(sentPage(mailStore));
+
+		var read = ClientCommandManager.literal("read")
+				.then(ClientCommandManager.literal("sent")
+						.then(ClientCommandManager.argument("number", IntegerArgumentType.integer(1))
+								.executes(context -> readSentMail(mailStore,
+										IntegerArgumentType.getInteger(context, "number")))))
+				.then(ClientCommandManager.argument("number", IntegerArgumentType.integer(1))
+						.executes(context -> readMail(socket, mailStore,
+								IntegerArgumentType.getInteger(context, "number"))));
+
+		var clear = ClientCommandManager.literal("clear")
+				.then(ClientCommandManager.literal("sent")
+						.then(ClientCommandManager.argument("target", StringArgumentType.word())
+								.executes(context -> clearSentMail(mailStore,
+										StringArgumentType.getString(context, "target")))))
+				.then(ClientCommandManager.argument("target", StringArgumentType.word())
+						.executes(context -> clearMail(socket, mailStore,
+								StringArgumentType.getString(context, "target"), null))
+						.then(ClientCommandManager.literal("from")
+								.then(ClientCommandManager.argument("player", StringArgumentType.word())
+										.executes(context -> clearMail(socket, mailStore,
+												StringArgumentType.getString(context, "target"),
+												StringArgumentType.getString(context, "player"))))));
+
+		dispatcher.register(ClientCommandManager.literal("mail")
+				.then(send)
+				.then(inbox)
+				.then(sent)
+				.then(read)
+				.then(clear));
+	}
+
+	/** The {@code /bridge} command tree. */
+	private static void registerBridge(CommandDispatcher<FabricClientCommandSource> dispatcher,
+			BridgeSocket socket, MailStore mailStore) {
+		dispatcher.register(ClientCommandManager.literal("bridge")
+				.then(ClientCommandManager.literal("join")
+						.executes(context -> {
+							FabricClientCommandSource source = context.getSource();
+							String link = clipboardLink();
+							if (link.isBlank()) {
+								feedback(source, "no bridge link in the clipboard");
+								return 0;
+							}
+							if (socket.applyLink(link)) {
+								feedback(source, "bridge link applied");
+								feedback(source, "connecting - check /bridge status");
+								return 1;
+							}
+							feedback(source, "invalid bridge link");
+							return 0;
+						}))
+				.then(ClientCommandManager.literal("config")
+						.executes(context -> {
+							WynnBridgeClient.client().execute(() -> WynnBridgeClient.client()
+									.setScreen(new BridgeConfigScreen(WynnBridgeClient.config())));
+							feedback(context.getSource(), "opening chat settings");
+							return 1;
+						}))
+				.then(ClientCommandManager.literal("status")
+						.executes(context -> {
+							FabricClientCommandSource source = context.getSource();
+							BridgeConfig config = WynnBridgeClient.config();
+							feedback(source, "bridge: " + (config.isConfigured() ? "configured" : "not configured"));
+							feedback(source, "connected: " + (socket.isAuthenticated() ? "yes" : "no"));
+							feedback(source, "unread mail: " + mailStore.unreadCount());
+							feedback(source, "chat: to discord " + (config.forwardGuildChat ? "on" : "off")
+									+ ", to game " + (config.showDiscordChat ? "on" : "off")
+									+ ", debug: " + (config.debugChat ? "on" : "off"));
+							feedback(source, "pattern: " + config.guildPattern);
+							feedback(source, "chat font: " + ChatBridgeHooks.chatFontName());
+							return 1;
+						}))
+				.then(ClientCommandManager.literal("reload")
+						.executes(context -> {
+							FabricClientCommandSource source = context.getSource();
+							BridgeConfig config = WynnBridgeClient.config();
+							config.reload();
+							feedback(source, "reloaded config/wynnbridge.json");
+							feedback(source, "bridge: " + (config.isConfigured() ? "configured" : "not configured"));
+							feedback(source, "chat: to discord " + (config.forwardGuildChat ? "on" : "off")
+									+ ", to game " + (config.showDiscordChat ? "on" : "off")
+									+ ", debug: " + (config.debugChat ? "on" : "off"));
+							feedback(source, "pattern: " + config.guildPattern);
+							feedback(source, "run /bridge reconnect if the settings changed");
+							return 1;
+						}))
+				.then(ClientCommandManager.literal("debug")
+						.then(ClientCommandManager.literal("on")
+								.executes(context -> {
+									BridgeConfig config = WynnBridgeClient.config();
+									config.debugChat = true;
+									config.save();
+									feedback(context.getSource(), "chat logging on - incoming lines appear as 'chat: <line>'");
+									return 1;
+								}))
+						.then(ClientCommandManager.literal("off")
+								.executes(context -> {
+									BridgeConfig config = WynnBridgeClient.config();
+									config.debugChat = false;
+									config.save();
+									feedback(context.getSource(), "chat logging off");
+									return 1;
+								})))
+				.then(ClientCommandManager.literal("pattern")
+						.then(ClientCommandManager.argument("regex", StringArgumentType.greedyString())
+								.executes(context -> {
+									BridgeConfig config = WynnBridgeClient.config();
+									String error = config.setPattern(StringArgumentType.getString(context, "regex"));
+									if (error != null) {
+										feedback(context.getSource(), "invalid regex: " + error);
+										return 0;
+									}
+									feedback(context.getSource(), "pattern set: " + config.guildPattern);
+									return 1;
+								})))
+				.then(ClientCommandManager.literal("reconnect")
+						.executes(context -> {
+							socket.reconnect();
+							feedback(context.getSource(), "reconnecting to the bridge");
+							return 1;
+						}))
+				.then(ClientCommandManager.literal("update")
+						.executes(context -> {
+							feedback(context.getSource(), "current version: " + BridgeUpdater.currentVersion());
+							BridgeUpdater.checkAndInstall();
+							return 1;
+						}))
+				.then(ClientCommandManager.literal("help")
+						.executes(context -> {
+							showHelp(context.getSource());
+							return 1;
+						})));
 	}
 
 	/** Reads the send arguments, checks the title and hands the mail to the socket. */
