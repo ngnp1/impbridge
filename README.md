@@ -1,0 +1,35 @@
+# Imperial Client
+
+A client-side Fabric mod for Minecraft 1.21.11 that connects Wynncraft guild chat with the guild's Discord bridge.
+
+## What it does
+
+- Relays guild chat between Wynncraft and the guild's Discord bridge.
+- Shows bridged Discord messages in Minecraft chat without ever sending them to the server.
+- Draws guild titles above player nametags.
+- Provides in-game mail for guild members.
+
+## Safety
+
+- Discord messages are display-only: the mod never sends them to Wynncraft.
+- Guild chat is read locally from lines Wynncraft already shows the player.
+- Bridge endpoints, linking details, and access credentials are shared privately by guild staff and are intentionally not published here.
+
+## Requirements
+
+- Minecraft 1.21.11
+- Fabric Loader and Fabric API
+- Guild-provided bridge access
+
+## Installation
+
+Install the latest release jar into your Fabric `mods` folder. Guild staff provide bridge setup details separately.
+
+## Development
+
+```bash
+./gradlew test
+./gradlew build
+```
+
+The jar is written to `build/libs/`.

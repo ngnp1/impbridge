@@ -1,0 +1,110 @@
+package com.wynnbridge.chat;
+
+import java.util.Locale;
+
+/** Classifies and normalizes Wynncraft chat lines without depending on game client state. */
+public final class GuildChatClassifier {
+	private static final int CHAT_FRAME = 0xCFFFC;
+
+	private GuildChatClassifier() {
+	}
+
+	/**
+	 * Guild chat and party chat share a leading frame glyph, so check the following
+	 * glyph structure as well. Animated glyph codepoints change between messages.
+	 */
+	public static boolean isGuildChat(String raw) {
+		if (raw.isEmpty() || raw.codePointAt(0) != CHAT_FRAME) {
+			return false;
+		}
+
+		int i = skipGlyphs(raw, 0);
+		if (!skipSpace(raw, i)) {
+			return false;
+		}
+		i++;
+		if (i >= raw.length() || !isGlyph(raw.codePointAt(i))) {
+			return false;
+		}
+		i = skipGlyphs(raw, i);
+		if (!skipSpace(raw, i)) {
+			return false;
+		}
+		i++;
+
+		// A whisper has another glyph between its sender and recipient.
+		for (; i < raw.length(); ) {
+			int cp = raw.codePointAt(i);
+			if (cp == ':') {
+				return true;
+			}
+			if (isGlyph(cp)) {
+				return false;
+			}
+			i += Character.charCount(cp);
+		}
+		return false;
+	}
+
+	private static boolean skipSpace(String raw, int i) {
+		return i < raw.length() - 1 && raw.codePointAt(i) == ' ';
+	}
+
+	private static int skipGlyphs(String raw, int i) {
+		while (i < raw.length()) {
+			int cp = raw.codePointAt(i);
+			if (!isGlyph(cp)) {
+				break;
+			}
+			i += Character.charCount(cp);
+		}
+		return i;
+	}
+
+	private static boolean isGlyph(int cp) {
+		int type = Character.getType(cp);
+		return type == Character.PRIVATE_USE || type == Character.UNASSIGNED;
+	}
+
+	/** First few code points as hex, useful when diagnosing an unfamiliar line. */
+	public static String hexPrefix(String raw) {
+		StringBuilder out = new StringBuilder("[");
+		for (int i = 0, count = 0; i < raw.length() && count < 3; count++) {
+			int cp = raw.codePointAt(i);
+			i += Character.charCount(cp);
+			if (count > 0) {
+				out.append(' ');
+			}
+			out.append(Integer.toHexString(cp).toUpperCase(Locale.ROOT));
+		}
+		return out.append(']').toString();
+	}
+
+	/** Removes formatting codes and font/control glyphs before forwarding chat. */
+	public static String stripGlyphs(String raw) {
+		StringBuilder out = new StringBuilder(raw.length());
+		for (int i = 0; i < raw.length(); ) {
+			int cp = raw.codePointAt(i);
+			i += Character.charCount(cp);
+
+			if (cp == 0x00A7) {
+				if (i < raw.length()) {
+					i += Character.charCount(raw.codePointAt(i));
+				}
+				continue;
+			}
+
+			int type = Character.getType(cp);
+			if (type == Character.PRIVATE_USE || type == Character.UNASSIGNED
+					|| type == Character.FORMAT || type == Character.CONTROL) {
+				if (Character.isWhitespace(cp)) {
+					out.append(' ');
+				}
+				continue;
+			}
+
+			out.appendCodePoint(cp);
+		}
+		return out.toString().replaceAll("\\s+", " ").trim();
+	}
+}

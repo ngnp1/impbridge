@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "wynnbridge",
+	"version": "${version}",
+	"name": "Imperial Client",
+	"description": "Bridges Wynncraft guild chat with a Discord channel and adds in-game mail.",
+	"authors": [
+		"you"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.wynnbridge.WynnBridgeClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "wynnbridge.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.18.0",
+		"fabric-api": "*",
+		"minecraft": "~1.21.11",
+		"java": ">=21"
+	}
+}
