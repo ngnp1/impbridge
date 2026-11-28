@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.wynnbridge.chat.DiscordText;
 
 import java.net.URI;
 import java.net.URLDecoder;
@@ -447,7 +448,7 @@ public final class BridgeSocket {
 				}
 				case "chat" -> {
 					String author = text(payload, "author");
-					String content = text(payload, "content");
+					String content = DiscordText.customEmojiAsText(text(payload, "content"));
 					if (config.debugChat) {
 						WynnBridgeClient.LOGGER.info("discord -> game: {}: {}", author, content);
 					}
