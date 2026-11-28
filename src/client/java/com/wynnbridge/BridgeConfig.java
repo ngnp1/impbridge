@@ -32,6 +32,9 @@ public final class BridgeConfig {
 	/** Forward matching guild chat lines to Discord. */
 	public boolean forwardGuildChat = true;
 
+	/** Show messages relayed from Discord in the Minecraft chat HUD. */
+	public boolean showDiscordChat = true;
+
 	/** Log every incoming chat line so the guild pattern can be tuned. */
 	public boolean debugChat = false;
 
@@ -100,6 +103,7 @@ public final class BridgeConfig {
 			guildPattern = parsed.guildPattern;
 		}
 		forwardGuildChat = parsed.forwardGuildChat;
+		showDiscordChat = parsed.showDiscordChat;
 		debugChat = parsed.debugChat;
 		compiledPattern = null;
 	}

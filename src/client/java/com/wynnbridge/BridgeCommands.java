@@ -96,6 +96,13 @@ public final class BridgeCommands {
 								feedback(source, "invalid bridge link");
 								return 0;
 							}))
+					.then(ClientCommandManager.literal("config")
+							.executes(context -> {
+								WynnBridgeClient.client().execute(() -> WynnBridgeClient.client()
+										.setScreen(new BridgeConfigScreen(WynnBridgeClient.config())));
+								feedback(context.getSource(), "opening chat settings");
+								return 1;
+							}))
 					.then(ClientCommandManager.literal("status")
 							.executes(context -> {
 								FabricClientCommandSource source = context.getSource();
@@ -103,7 +110,8 @@ public final class BridgeCommands {
 								feedback(source, "bridge: " + (config.isConfigured() ? "configured" : "not configured"));
 								feedback(source, "connected: " + (socket.isAuthenticated() ? "yes" : "no"));
 								feedback(source, "unread mail: " + mailStore.unreadCount());
-								feedback(source, "forwarding: " + (config.forwardGuildChat ? "on" : "off")
+								feedback(source, "chat: to discord " + (config.forwardGuildChat ? "on" : "off")
+										+ ", to game " + (config.showDiscordChat ? "on" : "off")
 										+ ", debug: " + (config.debugChat ? "on" : "off"));
 								feedback(source, "pattern: " + config.guildPattern);
 								feedback(source, "chat font: " + ChatBridgeHooks.chatFontName());
@@ -116,7 +124,8 @@ public final class BridgeCommands {
 								config.reload();
 								feedback(source, "reloaded config/wynnbridge.json");
 								feedback(source, "bridge: " + (config.isConfigured() ? "configured" : "not configured"));
-								feedback(source, "forwarding: " + (config.forwardGuildChat ? "on" : "off")
+								feedback(source, "chat: to discord " + (config.forwardGuildChat ? "on" : "off")
+										+ ", to game " + (config.showDiscordChat ? "on" : "off")
 										+ ", debug: " + (config.debugChat ? "on" : "off"));
 								feedback(source, "pattern: " + config.guildPattern);
 								feedback(source, "run /bridge reconnect if the settings changed");
@@ -460,6 +469,7 @@ public final class BridgeCommands {
 		feedback(source, "/mail clear <all|n|x-y> [from <player>] - delete mail");
 		feedback(source, "/mail clear sent <all|n|x-y> - delete sent mail");
 		feedback(source, "/bridge join - apply the bridge link copied from Discord");
+		feedback(source, "/bridge config - toggle the two chat directions");
 		feedback(source, "/bridge status - connection and chat settings");
 		feedback(source, "/bridge reconnect - reconnect to the bridge");
 		feedback(source, "/bridge pattern <regex> - matcher for guild chat lines");

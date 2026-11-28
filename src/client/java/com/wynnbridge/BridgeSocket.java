@@ -452,7 +452,9 @@ public final class BridgeSocket {
 					if (config.debugChat) {
 						WynnBridgeClient.LOGGER.info("discord -> game: {}: {}", author, content);
 					}
-					ChatBridgeHooks.showDiscordChat(author, content);
+					if (config.showDiscordChat) {
+						ChatBridgeHooks.showDiscordChat(author, content);
+					}
 				}
 				case "titles" -> {
 					Map<String, String> incoming = new HashMap<>();
