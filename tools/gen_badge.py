@@ -2,7 +2,8 @@
 
 Both glyphs are 8 px tall, the same as Minecraft's default font, so a themed
 line has exactly the height of a normal chat line and shares its baseline.
-The badge fill matches the colour the mod draws that channel's text in.
+The bridge glyphs are white/grey masks so the client can tint them with the
+configured chat colours; the mail and system badges keep their baked-in colours.
 
 Run from the repo root:  python3 tools/gen_badge.py
 """
@@ -55,11 +56,12 @@ NOSE = [(3, 4)]
 #   fg   eyes and nose inside the arrow
 #   ink  lettering on the badge
 CHANNELS = {
-    # Discord -> game, #fd4988 glyphs, black lettering, sender name #cf0042
+    # Discord -> game. White/grey mask: the client tints the badge and arrow
+    # with the configured text/badge colour (see ChatBridgeHooks).
     "bridge": {
         "label": "BRIDGE",
-        "bg": (0xFD, 0x49, 0x88, 255),
-        "mid": (0xB1, 0x33, 0x5F, 255),
+        "bg": (255, 255, 255, 255),
+        "mid": (0xB2, 0xB2, 0xB2, 255),
         "fg": (0x00, 0x00, 0x00, 255),
         "ink": (0x00, 0x00, 0x00, 255),
     },

@@ -126,7 +126,8 @@ public final class BridgeCommands {
 							feedback(source, "chat: to discord " + (config.forwardGuildChat ? "on" : "off")
 									+ ", to game " + (config.showDiscordChat ? "on" : "off")
 									+ ", debug: " + (config.debugChat ? "on" : "off"));
-							feedback(source, "chat colour: " + config.chatColor);
+							feedback(source, "name colour: " + config.chatNameColor);
+							feedback(source, "text & badge colour: " + config.chatColor);
 							feedback(source, "pattern: " + config.guildPattern);
 							feedback(source, "chat font: " + ChatBridgeHooks.chatFontName());
 							return 1;
@@ -141,7 +142,8 @@ public final class BridgeCommands {
 							feedback(source, "chat: to discord " + (config.forwardGuildChat ? "on" : "off")
 									+ ", to game " + (config.showDiscordChat ? "on" : "off")
 									+ ", debug: " + (config.debugChat ? "on" : "off"));
-							feedback(source, "chat colour: " + config.chatColor);
+							feedback(source, "name colour: " + config.chatNameColor);
+							feedback(source, "text & badge colour: " + config.chatColor);
 							feedback(source, "pattern: " + config.guildPattern);
 							feedback(source, "run /bridge reconnect if the settings changed");
 							return 1;
@@ -483,7 +485,7 @@ public final class BridgeCommands {
 		feedback(source, "/mail clear <all|n|x-y> [from <player>] - delete mail");
 		feedback(source, "/mail clear sent <all|n|x-y> - delete sent mail");
 		feedback(source, "/bridge join - apply the bridge link copied from Discord");
-		feedback(source, "/bridge config - toggle the chat directions and set the chat colour");
+		feedback(source, "/bridge config - toggle the chat directions and set the chat colours");
 		feedback(source, "/bridge status - connection and chat settings");
 		feedback(source, "/bridge reconnect - reconnect to the bridge");
 		feedback(source, "/bridge pattern <regex> - matcher for guild chat lines");

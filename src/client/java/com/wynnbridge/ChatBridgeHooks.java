@@ -159,9 +159,10 @@ public final class ChatBridgeHooks {
 		return null;
 	}
 
-	public static void showDiscordChat(int color, String author, String content) {
-		themedLine(ICON_FONT, ICON, BADGE_FONT, BADGE,
-				" " + author + ": ", color, content, color);
+	/** A bridge line: name, text and glyphs each follow their configured colour. */
+	public static void showDiscordChat(int nameColor, int messageColor, String author, String content) {
+		themedLine(ICON_FONT, ICON, BADGE_FONT, BADGE, TextColor.fromRgb(messageColor),
+				" " + author + ": ", nameColor, content, messageColor);
 	}
 
 	/** A read mail: {@code sender: "title"} on one line, a gap, then the body. */
@@ -389,10 +390,16 @@ public final class ChatBridgeHooks {
 	private static void themedLine(StyleSpriteSource iconFont, String icon,
 			StyleSpriteSource badgeFont, String badge,
 			String prefix, int prefixRgb, String body, int bodyRgb) {
+		themedLine(iconFont, icon, badgeFont, badge, null, prefix, prefixRgb, body, bodyRgb);
+	}
+
+	private static void themedLine(StyleSpriteSource iconFont, String icon,
+			StyleSpriteSource badgeFont, String badge, TextColor headColor,
+			String prefix, int prefixRgb, String body, int bodyRgb) {
 		TextColor prefixColor = TextColor.fromRgb(prefixRgb);
 		TextColor bodyColor = TextColor.fromRgb(bodyRgb);
 
-		MutableText line = themedHead(iconFont, icon, badgeFont, badge);
+		MutableText line = themedHead(iconFont, icon, badgeFont, badge, headColor);
 		line.append(Text.literal(prefix).styled(style -> withChatFont(style.withColor(prefixColor))));
 		line.append(Text.literal(body).styled(style -> withChatFont(style.withColor(bodyColor))));
 		post(line);
@@ -401,14 +408,28 @@ public final class ChatBridgeHooks {
 	/** Shift, arrow and badge: the unstyled glyph run every themed line starts with. */
 	private static MutableText themedHead(StyleSpriteSource iconFont, String icon,
 			StyleSpriteSource badgeFont, String badge) {
+		return themedHead(iconFont, icon, badgeFont, badge, null);
+	}
+
+	/**
+	 * The same head, optionally tinted. The arrow and bridge badge textures are
+	 * white/grey masks, so the tint colour is the colour they render in; mail and
+	 * system glyphs pass no colour and keep their baked-in textures.
+	 */
+	private static MutableText themedHead(StyleSpriteSource iconFont, String icon,
+			StyleSpriteSource badgeFont, String badge, TextColor glyphColor) {
 		// The root must stay unstyled: a style on the root is inherited by the
 		// appended siblings, which would draw the whole line in the badge font.
 		MutableText line = Text.empty();
 		line.append(Text.literal(SHIFT).styled(style -> style.withFont(SHIFT_FONT)));
-		line.append(Text.literal(icon).styled(style -> style.withFont(iconFont)));
+		line.append(Text.literal(icon).styled(style -> tinted(style.withFont(iconFont), glyphColor)));
 		line.append(Text.literal(BADGE_PULL).styled(style -> style.withFont(SHIFT_FONT)));
-		line.append(Text.literal(badge).styled(style -> style.withFont(badgeFont)));
+		line.append(Text.literal(badge).styled(style -> tinted(style.withFont(badgeFont), glyphColor)));
 		return line;
+	}
+
+	private static Style tinted(Style style, TextColor color) {
+		return color == null ? style : style.withColor(color);
 	}
 
 	/** A notice from the mod itself, drawn on the SYSTEM badge. */

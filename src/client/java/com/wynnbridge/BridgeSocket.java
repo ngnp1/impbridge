@@ -453,7 +453,7 @@ public final class BridgeSocket {
 						WynnBridgeClient.LOGGER.info("discord -> game: {}: {}", author, content);
 					}
 					if (config.showDiscordChat) {
-						ChatBridgeHooks.showDiscordChat(config.chatColorRgb(), author, content);
+						ChatBridgeHooks.showDiscordChat(config.chatNameColorRgb(), config.chatColorRgb(), author, content);
 					}
 				}
 				case "titles" -> {

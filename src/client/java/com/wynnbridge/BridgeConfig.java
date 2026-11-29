@@ -38,7 +38,12 @@ public final class BridgeConfig {
 	/** Colour of bridged Discord chat lines, as {@code #RRGGBB}. */
 	public static final String DEFAULT_CHAT_COLOR = "#FD4988";
 
+	/** Colour of the sender name on bridged Discord chat lines. */
+	public static final String DEFAULT_CHAT_NAME_COLOR = "#CF0042";
+
 	public String chatColor = DEFAULT_CHAT_COLOR;
+
+	public String chatNameColor = DEFAULT_CHAT_NAME_COLOR;
 
 	/** Log every incoming chat line so the guild pattern can be tuned. */
 	public boolean debugChat = false;
@@ -52,6 +57,7 @@ public final class BridgeConfig {
 
 	private transient Pattern compiledPattern;
 	private transient int cachedChatColor = -1;
+	private transient int cachedChatNameColor = -1;
 
 	public static Path path() {
 		return FabricLoader.getInstance().getConfigDir().resolve("wynnbridge.json");
@@ -111,11 +117,15 @@ public final class BridgeConfig {
 		if (parsed.chatColor != null) {
 			chatColor = parsed.chatColor;
 		}
+		if (parsed.chatNameColor != null) {
+			chatNameColor = parsed.chatNameColor;
+		}
 		forwardGuildChat = parsed.forwardGuildChat;
 		showDiscordChat = parsed.showDiscordChat;
 		debugChat = parsed.debugChat;
 		compiledPattern = null;
 		cachedChatColor = -1;
+		cachedChatNameColor = -1;
 	}
 
 	/**
@@ -140,12 +150,31 @@ public final class BridgeConfig {
 	 * @return {@code null} on success, otherwise the colour error
 	 */
 	public String setChatColor(String value) {
+		return setHexColor(value, true);
+	}
+
+	/**
+	 * Validates, applies and persists a new sender-name colour.
+	 *
+	 * @return {@code null} on success, otherwise the colour error
+	 */
+	public String setChatNameColor(String value) {
+		return setHexColor(value, false);
+	}
+
+	private String setHexColor(String value, boolean message) {
 		Integer rgb = parseHexColor(value);
 		if (rgb == null) {
-			return "use a hex colour like #FD4988";
+			return "use a hex colour like #RRGGBB";
 		}
-		chatColor = String.format("#%06X", rgb);
-		cachedChatColor = rgb;
+		String normalized = String.format("#%06X", rgb);
+		if (message) {
+			chatColor = normalized;
+			cachedChatColor = rgb;
+		} else {
+			chatNameColor = normalized;
+			cachedChatNameColor = rgb;
+		}
 		save();
 		return null;
 	}
@@ -153,10 +182,25 @@ public final class BridgeConfig {
 	/** The configured bridge chat colour, or the default when the stored value is invalid. */
 	public int chatColorRgb() {
 		if (cachedChatColor < 0) {
-			Integer rgb = parseHexColor(chatColor);
-			cachedChatColor = rgb != null ? rgb : parseHexColor(DEFAULT_CHAT_COLOR);
+			cachedChatColor = rgbOr(chatColor, DEFAULT_CHAT_COLOR);
 		}
 		return cachedChatColor;
+	}
+
+	/** The configured sender-name colour, or the default when the stored value is invalid. */
+	public int chatNameColorRgb() {
+		if (cachedChatNameColor < 0) {
+			cachedChatNameColor = rgbOr(chatNameColor, DEFAULT_CHAT_NAME_COLOR);
+		}
+		return cachedChatNameColor;
+	}
+
+	private static int rgbOr(String value, String fallback) {
+		Integer rgb = parseHexColor(value);
+		if (rgb == null) {
+			rgb = parseHexColor(fallback);
+		}
+		return rgb;
 	}
 
 	/** Accepts {@code RRGGBB} with an optional leading {@code #}. */

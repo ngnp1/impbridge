@@ -20,6 +20,24 @@ class BridgeConfigColorTest {
 	}
 
 	@Test
+	void defaultsUseTheOriginalTwoToneColours() {
+		BridgeConfig config = new BridgeConfig();
+
+		assertEquals(0xFD4988, config.chatColorRgb());
+		assertEquals(0xCF0042, config.chatNameColorRgb());
+	}
+
+	@Test
+	void invalidStoredColoursFallBackToTheDefaults() {
+		BridgeConfig config = new BridgeConfig();
+		config.chatColor = "nope";
+		config.chatNameColor = "#XYZ";
+
+		assertEquals(0xFD4988, config.chatColorRgb());
+		assertEquals(0xCF0042, config.chatNameColorRgb());
+	}
+
+	@Test
 	void rejectsIncompleteOrNonHexValues() {
 		assertNull(BridgeConfig.parseHexColor(null));
 		assertNull(BridgeConfig.parseHexColor(""));

@@ -5,25 +5,31 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
+import net.minecraft.text.TextColor;
 
-/** Small settings screen for the bridge chat directions and colour. */
+import java.util.function.Consumer;
+
+/** Small settings screen for the bridge chat directions and colours. */
 public final class BridgeConfigScreen extends Screen {
 	private static final int PANEL_WIDTH = 260;
-	private static final int PANEL_HEIGHT = 200;
+	private static final int PANEL_HEIGHT = 210;
 	private static final int BUTTON_WIDTH = PANEL_WIDTH - 40;
 	private static final int BUTTON_HEIGHT = 20;
 
-	private static final int LABEL_OFFSET = 60;
-	private static final int FIELD_OFFSET = 72;
-	private static final int PREVIEW_OFFSET = 100;
-	private static final int DONE_OFFSET = 120;
+	private static final int FIELD_LEFT = 90;
+	private static final int FIELD_WIDTH = 130;
+	private static final int NAME_ROW = 56;
+	private static final int MESSAGE_ROW = 82;
+	private static final int PREVIEW_ROW = 112;
+	private static final int DONE_ROW = 130;
 	private static final String PREVIEW_AUTHOR = "Alice";
 	private static final String PREVIEW_MESSAGE = "hello from Discord";
 
 	private final BridgeConfig config;
 	private ButtonWidget forwardButton;
 	private ButtonWidget receiveButton;
-	private TextFieldWidget colorField;
+	private TextFieldWidget nameField;
+	private TextFieldWidget messageField;
 
 	public BridgeConfigScreen(BridgeConfig config) {
 		super(Text.literal("Imperial Client Chat"));
@@ -49,24 +55,28 @@ public final class BridgeConfigScreen extends Screen {
 			refreshLabels();
 		}).dimensions(x, y + 28, BUTTON_WIDTH, BUTTON_HEIGHT).build());
 
-		colorField = addDrawableChild(new TextFieldWidget(this.textRenderer,
-				x, y + FIELD_OFFSET, BUTTON_WIDTH, BUTTON_HEIGHT,
-				Text.literal("Bridge chat colour")));
-		colorField.setMaxLength(7);
-		colorField.setPlaceholder(Text.literal(BridgeConfig.DEFAULT_CHAT_COLOR));
-		colorField.setTextPredicate(BridgeConfigScreen::isHexInput);
-		colorField.setText(config.chatColor);
-		colorField.setChangedListener(this::applyColor);
+		nameField = addColorField(x + FIELD_LEFT, y + NAME_ROW, "Name colour",
+				config.chatNameColor, config::setChatNameColor);
+		messageField = addColorField(x + FIELD_LEFT, y + MESSAGE_ROW, "Text & badge colour",
+				config.chatColor, config::setChatColor);
 
 		addDrawableChild(ButtonWidget.builder(Text.literal("Done"), button -> close())
-				.dimensions(x, y + DONE_OFFSET, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+				.dimensions(x, y + DONE_ROW, BUTTON_WIDTH, BUTTON_HEIGHT).build());
 
 		refreshLabels();
 	}
 
-	/** Applies a complete colour as soon as it is typed, keeping the last valid one otherwise. */
-	private void applyColor(String value) {
-		config.setChatColor(value);
+	/** A hex field that applies its value as soon as a complete colour is typed. */
+	private TextFieldWidget addColorField(int x, int y, String label, String value,
+			Consumer<String> listener) {
+		TextFieldWidget field = addDrawableChild(new TextFieldWidget(this.textRenderer,
+				x, y, FIELD_WIDTH, BUTTON_HEIGHT, Text.literal(label)));
+		field.setMaxLength(7);
+		field.setPlaceholder(Text.literal("#RRGGBB"));
+		field.setTextPredicate(BridgeConfigScreen::isHexInput);
+		field.setText(value == null ? "" : value);
+		field.setChangedListener(listener);
+		return field;
 	}
 
 	private static boolean isHexInput(String value) {
@@ -93,28 +103,43 @@ public final class BridgeConfigScreen extends Screen {
 				Text.literal("Changes apply immediately"), center, panelTop() + 30, 0xFFA0A0A0);
 
 		int x = panelLeft() + 20;
-		int labelY = panelTop() + 44 + LABEL_OFFSET;
-		String label = "Bridge chat colour";
-		context.drawTextWithShadow(this.textRenderer, Text.literal(label), x, labelY, 0xFFFFFF);
+		int y = panelTop() + 44;
+		drawColorLabel(context, x, y + NAME_ROW, "Name colour", config.chatNameColorRgb());
+		drawColorLabel(context, x, y + MESSAGE_ROW, "Text & badge", config.chatColorRgb());
 
-		int color = config.chatColorRgb();
-		int swatchX = x + this.textRenderer.getWidth(label) + 6;
-		context.fill(swatchX, labelY - 1, swatchX + 11, labelY + 10, 0xFF000000 | color);
-
-		int previewY = panelTop() + 44 + PREVIEW_OFFSET;
-		if (BridgeConfig.parseHexColor(colorField.getText()) != null) {
-			context.drawCenteredTextWithShadow(this.textRenderer,
-					Text.literal(PREVIEW_AUTHOR + ": " + PREVIEW_MESSAGE), center, previewY, 0xFF000000 | color);
+		int previewY = y + PREVIEW_ROW;
+		if (BridgeConfig.parseHexColor(nameField.getText()) != null
+				&& BridgeConfig.parseHexColor(messageField.getText()) != null) {
+			Text preview = Text.empty()
+					.append(Text.literal(PREVIEW_AUTHOR)
+							.styled(style -> style.withColor(TextColor.fromRgb(config.chatNameColorRgb()))))
+					.append(Text.literal(": " + PREVIEW_MESSAGE)
+							.styled(style -> style.withColor(TextColor.fromRgb(config.chatColorRgb()))));
+			context.drawCenteredTextWithShadow(this.textRenderer, preview, center, previewY, 0xFFFFFF);
 		} else {
 			context.drawCenteredTextWithShadow(this.textRenderer,
 					Text.literal("Use six hex digits, e.g. #FD4988"), center, previewY, 0xFFA0A0A0);
 		}
 	}
 
+	private void drawColorLabel(DrawContext context, int x, int rowY, String label, int color) {
+		int labelY = rowY + 6;
+		context.drawTextWithShadow(this.textRenderer, Text.literal(label), x, labelY, 0xFFFFFF);
+		int swatchX = x + this.textRenderer.getWidth(label) + 6;
+		context.fill(swatchX, labelY - 1, swatchX + 11, labelY + 10, 0xFF000000 | color);
+	}
+
 	@Override
 	public void close() {
-		if (colorField != null && config.setChatColor(colorField.getText()) != null) {
-			// Keep the last valid colour when the field was left incomplete.
+		boolean valid = true;
+		if (nameField != null && config.setChatNameColor(nameField.getText()) != null) {
+			valid = false;
+		}
+		if (messageField != null && config.setChatColor(messageField.getText()) != null) {
+			valid = false;
+		}
+		if (!valid) {
+			// Keep the last valid colours when a field was left incomplete.
 			config.save();
 		}
 		if (this.client != null) {
