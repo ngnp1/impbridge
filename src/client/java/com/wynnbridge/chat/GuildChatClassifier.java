@@ -46,6 +46,33 @@ public final class GuildChatClassifier {
 		return false;
 	}
 
+	/**
+	 * Guild event lines (join, leave, invite, rank change) share the leading
+	 * frame glyph but carry no badge run and no colon:
+	 * {@code FRAME ICON text}. Party chat has the same shape for its own
+	 * events, so only lines whose text mentions the guild are accepted.
+	 */
+	public static boolean isGuildSystem(String raw) {
+		if (raw.isEmpty() || raw.codePointAt(0) != CHAT_FRAME) {
+			return false;
+		}
+
+		int i = skipGlyphs(raw, 0);
+		if (!skipSpace(raw, i)) {
+			return false;
+		}
+		i++;
+
+		// A player chat line (guild or party) has a badge run here; system
+		// lines go straight into readable text.
+		if (i >= raw.length() || isGlyph(raw.codePointAt(i))) {
+			return false;
+		}
+
+		String text = raw.substring(i).toLowerCase(Locale.ROOT);
+		return text.indexOf(':') < 0 && text.contains("guild");
+	}
+
 	private static boolean skipSpace(String raw, int i) {
 		return i < raw.length() - 1 && raw.codePointAt(i) == ' ';
 	}

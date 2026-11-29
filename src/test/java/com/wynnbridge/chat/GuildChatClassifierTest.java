@@ -44,4 +44,32 @@ class GuildChatClassifierTest {
 	void hexPrefixUsesCodePointsAndLimitsOutputToThree() {
 		assertEquals("[CFFFC E001 41]", GuildChatClassifier.hexPrefix(FRAME + ICON + "Alice"));
 	}
+
+	@Test
+	void recognizesGuildSystemLinesWithoutBadge() {
+		String join = FRAME + ICON + " BaobahnSith has joined the guild, say hello!";
+		String invite = FRAME + ICON + " hunter cat vivy has invited BaobahnSith to the guild";
+		String rank = FRAME + ICON + " Legend_36 has set BaobahnSith guild rank from Recruit to Recruiter";
+
+		assertTrue(GuildChatClassifier.isGuildSystem(join));
+		assertTrue(GuildChatClassifier.isGuildSystem(invite));
+		assertTrue(GuildChatClassifier.isGuildSystem(rank));
+	}
+
+	@Test
+	void rejectsPartyChatEvenWhenItMentionsTheGuild() {
+		String party = FRAME + ICON + " Alice: our guild is cool";
+
+		assertFalse(GuildChatClassifier.isGuildSystem(party));
+	}
+
+	@Test
+	void rejectsSystemLinesThatDoNotMentionTheGuild() {
+		assertFalse(GuildChatClassifier.isGuildSystem(FRAME + ICON + " someone did something"));
+	}
+
+	@Test
+	void rejectsGuildSystemLinesWithoutTheFrame() {
+		assertFalse(GuildChatClassifier.isGuildSystem("BaobahnSith has joined the guild, say hello!"));
+	}
 }
