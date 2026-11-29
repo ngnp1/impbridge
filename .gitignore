@@ -1,0 +1,31 @@
+# Gradle
+.gradle/
+build/
+out/
+classes/
+
+# Fabric Loom dev runtime
+run/
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+bin/
+*.launch
+
+# OS
+.DS_Store
+
+# Local agent notes, kept out of the repo
+AGENTS.md
+.agents/
+
+# Stray sqlite databases (the bridge keeps its own in the bot repo)
+*.sqlite3
+data/

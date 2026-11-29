@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.wynnbridge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+
+    "LabelCommandsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
