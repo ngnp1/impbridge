@@ -18,7 +18,9 @@ import net.minecraft.util.Identifier;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -169,24 +171,86 @@ public final class ChatBridgeHooks {
 	/** A bridge line: name, text and glyphs each follow their configured colour. */
 	public static void showDiscordChat(int nameColor, int messageColor, boolean previews,
 			String author, String content, List<BridgeProtocol.Attachment> attachments) {
-		MutableText body = linkify(content, messageColor, previews);
-		boolean first = body.getString().isEmpty();
-		for (BridgeProtocol.Attachment attachment : attachments) {
-			if (!first) {
-				body.append(Text.literal(" "));
+		showDiscordChat(nameColor, messageColor, previews, author, content, attachments, List.of());
+	}
+
+	public static void showDiscordChat(int nameColor, int messageColor, boolean previews,
+			String author, String content, List<BridgeProtocol.Attachment> attachments,
+			List<BridgeProtocol.Embed> embeds) {
+		Set<String> seenUrls = new HashSet<>();
+		MutableText body = linkify(content, messageColor, previews, seenUrls);
+		for (BridgeProtocol.Embed embed : embeds) {
+			appendPart(body, embedText(embed, messageColor, previews, seenUrls));
+		}
+		List<BridgeProtocol.Attachment> images = new ArrayList<>(attachments);
+		for (BridgeProtocol.Embed embed : embeds) {
+			if (!embed.imageUrl().isEmpty()) {
+				images.add(new BridgeProtocol.Attachment(embed.imageUrl(), "embed image"));
 			}
-			body.append(attachmentToken(attachment, messageColor, previews));
-			first = false;
+			if (!embed.thumbnailUrl().isEmpty()) {
+				images.add(new BridgeProtocol.Attachment(embed.thumbnailUrl(), "embed thumbnail"));
+			}
+		}
+		for (BridgeProtocol.Attachment attachment : images) {
+			if (previews && ImageLinks.isPreviewable(attachment.url())
+						&& !seenUrls.add(urlKey(attachment.url()))) {
+				continue;
+			}
+			appendPart(body, attachmentToken(attachment, messageColor, previews));
 		}
 		themedLine(ICON_FONT, ICON, BADGE_FONT, BADGE, TextColor.fromRgb(messageColor),
 				" " + author + ": ", nameColor, body);
+	}
+
+	private static MutableText embedText(BridgeProtocol.Embed embed, int color, boolean previews,
+			Set<String> seenUrls) {
+		MutableText text = Text.empty();
+		if (!embed.author().isEmpty()) {
+			appendPart(text, colored(embed.author(), color));
+		}
+		if (!embed.title().isEmpty()) {
+			MutableText title = embed.url().isEmpty()
+					? colored(embed.title(), color) : link(embed.title(), embed.url(), color, false);
+			appendPart(text, title);
+		} else if (!embed.url().isEmpty()) {
+			appendPart(text, link(embed.url(), embed.url(), color, false));
+		}
+		if (!embed.description().isEmpty()) {
+			appendPart(text, linkify(embed.description(), color, previews, seenUrls));
+		}
+		for (BridgeProtocol.EmbedField field : embed.fields()) {
+			String label = field.name().isEmpty() ? "" : field.name() + ": ";
+			appendPart(text, colored(label + field.value(), color));
+		}
+		if (!embed.footer().isEmpty()) {
+			appendPart(text, colored(embed.footer(), color));
+		}
+		return text;
+	}
+
+	private static void appendPart(MutableText target, MutableText part) {
+		if (part.getString().isEmpty()) {
+			return;
+		}
+		if (!target.getString().isEmpty()) {
+			target.append(Text.literal(" | "));
+		}
+		target.append(part);
+	}
+
+	private static String urlKey(String url) {
+		try {
+			return URI.create(url.trim()).normalize().toString();
+		} catch (IllegalArgumentException e) {
+			return url;
+		}
 	}
 
 	private static final Pattern LINK_PATTERN = Pattern.compile(
 			"\\[sticker: (?<sname>[^\\]]{1,64})\\] (?<surl>https?://\\S+)|(?<url>https?://\\S+)");
 
 	/** Clickable http(s) URLs, plus image/GIF labels with the hover-preview marker. */
-	private static MutableText linkify(String content, int color, boolean previews) {
+	private static MutableText linkify(String content, int color, boolean previews, Set<String> seenUrls) {
 		MutableText out = Text.empty();
 		if (content == null || content.isEmpty()) {
 			return out;
@@ -199,6 +263,10 @@ public final class ChatBridgeHooks {
 			}
 			String stickerName = matcher.group("sname");
 			String url = stickerName != null ? matcher.group("surl") : matcher.group("url");
+			if (previews && ImageLinks.isPreviewable(url) && !seenUrls.add(urlKey(url))) {
+				last = matcher.end();
+				continue;
+			}
 			String label;
 			if (stickerName != null) {
 				label = "[sticker: " + stickerName + "]";

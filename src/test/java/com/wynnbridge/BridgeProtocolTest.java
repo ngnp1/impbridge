@@ -37,6 +37,34 @@ class BridgeProtocolTest {
 	}
 
 	@Test
+	void parsesStandardDiscordEmbedTextAndImageUrls() {
+		JsonObject payload = BridgeProtocol.parse("""
+				{"op":"chat","embeds":[{"title":"Example","description":"Details",
+				"url":"https://example.com/page","author":{"name":"Publisher"},
+				"fields":[{"name":"Status","value":"Ready"}],"footer":{"text":"Footer"},
+				"image":{"url":"https://cdn.discordapp.com/image.gif"},
+				"thumbnail":{"url":"https://cdn.discordapp.com/thumb.png"}}]}
+				""").payload();
+		BridgeProtocol.Embed embed = BridgeProtocol.embeds(payload).get(0);
+
+		assertEquals("Example", embed.title());
+		assertEquals("Details", embed.description());
+		assertEquals("https://example.com/page", embed.url());
+		assertEquals("Publisher", embed.author());
+		assertEquals("Status", embed.fields().get(0).name());
+		assertEquals("Ready", embed.fields().get(0).value());
+		assertEquals("Footer", embed.footer());
+		assertEquals("https://cdn.discordapp.com/image.gif", embed.imageUrl());
+		assertEquals("https://cdn.discordapp.com/thumb.png", embed.thumbnailUrl());
+	}
+
+	@Test
+	void ignoresMalformedOrNonObjectEmbeds() {
+		JsonObject payload = BridgeProtocol.parse("{\"op\":\"chat\",\"embeds\":[null,4]}").payload();
+		assertEquals(0, BridgeProtocol.embeds(payload).size());
+	}
+
+	@Test
 	void readsOnlyStringFields() {
 		JsonObject payload = new JsonObject();
 		payload.addProperty("string", "value");
