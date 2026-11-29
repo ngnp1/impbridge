@@ -20,6 +20,17 @@ dependencies {
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
 
+	// ImageIO plugins for WebP/awkward JPEG previews. STB/NativeImage cannot
+	// decode these, and the JDK has no WebP reader. Bundled jar-in-jar; Loom's
+	// include() is non-transitive, so the common/metadata modules are explicit.
+	implementation include("com.twelvemonkeys.imageio:imageio-webp:${twelvemonkeys_version}")
+	implementation include("com.twelvemonkeys.imageio:imageio-jpeg:${twelvemonkeys_version}")
+	implementation include("com.twelvemonkeys.imageio:imageio-core:${twelvemonkeys_version}")
+	implementation include("com.twelvemonkeys.imageio:imageio-metadata:${twelvemonkeys_version}")
+	implementation include("com.twelvemonkeys.common:common-lang:${twelvemonkeys_version}")
+	implementation include("com.twelvemonkeys.common:common-io:${twelvemonkeys_version}")
+	implementation include("com.twelvemonkeys.common:common-image:${twelvemonkeys_version}")
+
 	testImplementation sourceSets.client.output
 	testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'

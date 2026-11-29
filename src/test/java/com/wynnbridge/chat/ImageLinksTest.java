@@ -12,6 +12,7 @@ class ImageLinksTest {
 		assertTrue(ImageLinks.isPreviewable("https://cdn.discordapp.com/attachments/1/2/pic.png?ex=abc"));
 		assertTrue(ImageLinks.isPreviewable("https://media.discordapp.net/attachments/1/2/pic.JPG"));
 		assertTrue(ImageLinks.isPreviewable("https://images-ext-1.discordapp.net/external/x/pic.png"));
+		assertTrue(ImageLinks.isPreviewable("https://cdn.discordapp.com/attachments/1/2/pic.webp"));
 		assertTrue(ImageLinks.isPreviewable("https://i.imgur.com/abc.gif"));
 		assertTrue(ImageLinks.isPreviewable("https://media.tenor.com/abc.gif"));
 		assertTrue(ImageLinks.isPreviewable("https://media1.giphy.com/media/abc/ghi.png"));
@@ -23,7 +24,7 @@ class ImageLinksTest {
 	void rejectsUntrustedNonHttpsOrNonImageLinks() {
 		assertFalse(ImageLinks.isPreviewable("https://example.com/a.png"));
 		assertFalse(ImageLinks.isPreviewable("http://cdn.discordapp.com/a.png"));
-		assertFalse(ImageLinks.isPreviewable("https://cdn.discordapp.com/a.webp"));
+		assertFalse(ImageLinks.isPreviewable("https://cdn.discordapp.com/a.txt"));
 		assertFalse(ImageLinks.isPreviewable("https://cdn.discordapp.com/a"));
 		assertFalse(ImageLinks.isPreviewable("https://cdn.discordapp.com:8443/a.png"));
 		assertFalse(ImageLinks.isPreviewable("https://cdn.discordapp.com.evil.example/a.png"));

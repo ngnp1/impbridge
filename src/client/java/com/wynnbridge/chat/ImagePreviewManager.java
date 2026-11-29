@@ -11,6 +11,8 @@ import net.minecraft.util.Identifier;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.metadata.IIOMetadata;
+import javax.imageio.spi.IIORegistry;
+import javax.imageio.spi.IIOServiceProvider;
 import javax.imageio.stream.ImageInputStream;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -26,6 +28,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
@@ -55,6 +58,24 @@ public final class ImagePreviewManager {
 	private static final int MAX_DIMENSION = 320;
 	private static final int DEFAULT_FRAME_DELAY_MS = 100;
 	private static final int MAX_CACHED = 8;
+	private static final String BROWSER_UA =
+			"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+					+ "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
+
+	static {
+		// Fabric's classloader hides bundled ImageIO SPIs from the default scan.
+		registerImageIoPlugin("com.twelvemonkeys.imageio.plugins.webp.WebPImageReaderSpi");
+		registerImageIoPlugin("com.twelvemonkeys.imageio.plugins.jpeg.JPEGImageReaderSpi");
+	}
+
+	private static void registerImageIoPlugin(String className) {
+		try {
+			Object provider = Class.forName(className).getDeclaredConstructor().newInstance();
+			IIORegistry.getDefaultInstance().registerServiceProvider((IIOServiceProvider) provider);
+		} catch (ReflectiveOperationException | LinkageError | ClassCastException e) {
+			WynnBridgeClient.LOGGER.debug("ImageIO plugin {} unavailable: {}", className, e.toString());
+		}
+	}
 
 	private static final HttpClient HTTP = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofMillis(CONNECT_TIMEOUT_MS))
@@ -134,8 +155,11 @@ public final class ImagePreviewManager {
 			Identifier[] ids = textures.get(url);
 			if (ids != null && ids.length > 0) {
 				int[] size = renderSize(url);
+				int[] source = sizes.getOrDefault(url, size);
 				Identifier id = ids[currentFrameIndex(url, ids.length)];
-				context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, id, x, y, size[0], size[1]);
+				// drawGuiTexture expects a GUI-atlas sprite; dynamic textures must use drawTexture.
+				context.drawTexture(RenderPipelines.GUI_TEXTURED, id, x, y, 0.0f, 0.0f,
+						size[0], size[1], source[0], source[1], source[0], source[1], 0xFFFFFFFF);
 			}
 		} else if (state == State.DOWNLOADING) {
 			context.drawTextWithShadow(client.textRenderer,
@@ -222,23 +246,51 @@ public final class ImagePreviewManager {
 				pendingOrder.addLast(url);
 				trimPending();
 			} catch (Exception e) {
-				WynnBridgeClient.LOGGER.warn("Could not load image preview from {}", hostOf(url), e);
+				WynnBridgeClient.LOGGER.warn("Could not load image preview from {} {} (signed={})",
+						hostOf(url), pathOf(url), hasDiscordSignature(url), e);
 				states.put(url, State.ERROR);
 			}
 		});
 	}
 
+	private static final class HttpStatusException extends IOException {
+		private final int status;
+
+		HttpStatusException(int status) {
+			super("HTTP " + status);
+			this.status = status;
+		}
+	}
+
 	private static Frames download(String url) throws IOException, InterruptedException {
+		IOException failure = null;
+		for (String candidate : candidateUrls(url)) {
+			try {
+				return downloadOnce(candidate);
+			} catch (HttpStatusException e) {
+				if (e.status != 403 && e.status != 404) {
+					throw e;
+				}
+				failure = e;
+			} catch (IOException e) {
+				failure = e;
+			}
+		}
+		throw failure != null ? failure : new IOException("no usable image URL");
+	}
+
+	private static Frames downloadOnce(String url) throws IOException, InterruptedException {
 		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
 				.timeout(Duration.ofMillis(READ_TIMEOUT_MS))
-				.header("User-Agent", "ImperialClient")
+				.header("User-Agent", BROWSER_UA)
+				.header("Accept", "image/*,*/*;q=0.8")
 				.GET()
 				.build();
 
 		HttpResponse<InputStream> response = HTTP.send(request, HttpResponse.BodyHandlers.ofInputStream());
 		if (response.statusCode() != 200) {
 			response.body().close();
-			throw new IOException("HTTP " + response.statusCode());
+			throw new HttpStatusException(response.statusCode());
 		}
 		long declared = response.headers().firstValueAsLong("content-length").orElse(-1L);
 		if (declared > MAX_IMAGE_BYTES) {
@@ -249,6 +301,37 @@ public final class ImagePreviewManager {
 		try (InputStream input = response.body()) {
 			byte[] data = readBounded(input, MAX_IMAGE_BYTES);
 			return decode(data);
+		}
+	}
+
+	/**
+	 * Discord serves the same object from cdn.discordapp.com and media.discordapp.net.
+	 * If one host 404s (for example a message whose direct URL expired), try the other
+	 * host before giving up.
+	 */
+	private static ArrayList<String> candidateUrls(String url) {
+		ArrayList<String> candidates = new ArrayList<>(2);
+		candidates.add(url);
+		try {
+			URI uri = URI.create(url);
+			String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+			if ("cdn.discordapp.com".equals(host)) {
+				candidates.add(swapHost(uri, "media.discordapp.net"));
+			} else if ("media.discordapp.net".equals(host)) {
+				candidates.add(swapHost(uri, "cdn.discordapp.com"));
+			}
+		} catch (IllegalArgumentException ignored) {
+			// Keep the original candidate only.
+		}
+		return candidates;
+	}
+
+	private static String swapHost(URI uri, String host) {
+		try {
+			return new URI(uri.getScheme(), uri.getUserInfo(), host, uri.getPort(),
+					uri.getPath(), uri.getQuery(), uri.getFragment()).toString();
+		} catch (Exception e) {
+			return uri.toString();
 		}
 	}
 
@@ -676,6 +759,25 @@ public final class ImagePreviewManager {
 			return host == null ? "unknown host" : host;
 		} catch (IllegalArgumentException e) {
 			return "invalid url";
+		}
+	}
+
+	private static String pathOf(String url) {
+		try {
+			String path = URI.create(url).getPath();
+			return path == null ? "" : path;
+		} catch (IllegalArgumentException e) {
+			return "";
+		}
+	}
+
+	private static boolean hasDiscordSignature(String url) {
+		try {
+			String query = URI.create(url).getQuery();
+			return query != null && query.contains("ex=") && query.contains("is=")
+					&& query.contains("hm=");
+		} catch (IllegalArgumentException e) {
+			return false;
 		}
 	}
 }

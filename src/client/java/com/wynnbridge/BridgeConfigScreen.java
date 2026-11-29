@@ -140,9 +140,9 @@ public final class BridgeConfigScreen extends Screen {
 		if (BridgeConfig.parseHexColor(nameField.getText()) != null
 				&& BridgeConfig.parseHexColor(messageField.getText()) != null) {
 			Text preview = Text.empty()
-					.append(Text.literal(PREVIEW_AUTHOR)
+					.append(Text.literal(PREVIEW_AUTHOR + ":")
 							.styled(style -> style.withColor(TextColor.fromRgb(config.chatNameColorRgb()))))
-					.append(Text.literal(": " + PREVIEW_MESSAGE)
+					.append(Text.literal(" " + PREVIEW_MESSAGE)
 							.styled(style -> style.withColor(TextColor.fromRgb(config.chatColorRgb()))));
 			context.drawCenteredTextWithShadow(this.textRenderer, preview, center, previewY, 0xFFFFFFFF);
 		} else {

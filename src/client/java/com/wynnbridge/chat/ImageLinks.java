@@ -90,6 +90,7 @@ public final class ImageLinks {
 				|| path.endsWith(".jpg")
 				|| path.endsWith(".jpeg")
 				|| path.endsWith(".gif")
+				|| path.endsWith(".webp")
 				|| path.endsWith(".bmp");
 	}
 
