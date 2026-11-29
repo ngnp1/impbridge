@@ -6,7 +6,7 @@ A client-side Fabric mod for Minecraft 1.21.11 that connects Wynncraft guild cha
 
 - Relays guild chat between Wynncraft and the guild's Discord bridge.
 - Shows bridged Discord messages in Minecraft chat without ever sending them to the server.
-- Lets each player toggle either chat direction from `/bridge config`.
+- Lets each player toggle either chat direction and pick the bridged chat colour (hex) from `/bridge config`.
 - Draws guild titles above player nametags.
 - Provides in-game mail for guild members.
 

@@ -68,12 +68,6 @@ public final class ChatBridgeHooks {
 	}
 
 
-	/** Colour of the sender name on a bridged line, up to and including the colon. */
-	private static final int BRIDGE_COLOR = 0xCF0042;
-
-	/** Colour of the message itself, after the colon, and of the bridge glyph fill. */
-	private static final int BRIDGE_MESSAGE_COLOR = 0xFD4988;
-
 	/** Colour of the sender name on a mail line. */
 	private static final int MAIL_COLOR = 0xFFB86C;
 
@@ -165,9 +159,9 @@ public final class ChatBridgeHooks {
 		return null;
 	}
 
-	public static void showDiscordChat(String author, String content) {
+	public static void showDiscordChat(int color, String author, String content) {
 		themedLine(ICON_FONT, ICON, BADGE_FONT, BADGE,
-				" " + author + ": ", BRIDGE_COLOR, content, BRIDGE_MESSAGE_COLOR);
+				" " + author + ": ", color, content, color);
 	}
 
 	/** A read mail: {@code sender: "title"} on one line, a gap, then the body. */

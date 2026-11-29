@@ -35,6 +35,11 @@ public final class BridgeConfig {
 	/** Show messages relayed from Discord in the Minecraft chat HUD. */
 	public boolean showDiscordChat = true;
 
+	/** Colour of bridged Discord chat lines, as {@code #RRGGBB}. */
+	public static final String DEFAULT_CHAT_COLOR = "#FD4988";
+
+	public String chatColor = DEFAULT_CHAT_COLOR;
+
 	/** Log every incoming chat line so the guild pattern can be tuned. */
 	public boolean debugChat = false;
 
@@ -46,6 +51,7 @@ public final class BridgeConfig {
 	public String guildPattern = "^[^:]{1,48}: \\S";
 
 	private transient Pattern compiledPattern;
+	private transient int cachedChatColor = -1;
 
 	public static Path path() {
 		return FabricLoader.getInstance().getConfigDir().resolve("wynnbridge.json");
@@ -102,10 +108,14 @@ public final class BridgeConfig {
 		if (parsed.guildPattern != null) {
 			guildPattern = parsed.guildPattern;
 		}
+		if (parsed.chatColor != null) {
+			chatColor = parsed.chatColor;
+		}
 		forwardGuildChat = parsed.forwardGuildChat;
 		showDiscordChat = parsed.showDiscordChat;
 		debugChat = parsed.debugChat;
 		compiledPattern = null;
+		cachedChatColor = -1;
 	}
 
 	/**
@@ -122,6 +132,51 @@ public final class BridgeConfig {
 		guildPattern = regex;
 		save();
 		return null;
+	}
+
+	/**
+	 * Validates, applies and persists a new bridge chat colour.
+	 *
+	 * @return {@code null} on success, otherwise the colour error
+	 */
+	public String setChatColor(String value) {
+		Integer rgb = parseHexColor(value);
+		if (rgb == null) {
+			return "use a hex colour like #FD4988";
+		}
+		chatColor = String.format("#%06X", rgb);
+		cachedChatColor = rgb;
+		save();
+		return null;
+	}
+
+	/** The configured bridge chat colour, or the default when the stored value is invalid. */
+	public int chatColorRgb() {
+		if (cachedChatColor < 0) {
+			Integer rgb = parseHexColor(chatColor);
+			cachedChatColor = rgb != null ? rgb : parseHexColor(DEFAULT_CHAT_COLOR);
+		}
+		return cachedChatColor;
+	}
+
+	/** Accepts {@code RRGGBB} with an optional leading {@code #}. */
+	static Integer parseHexColor(String value) {
+		if (value == null) {
+			return null;
+		}
+		String hex = value.trim();
+		if (hex.startsWith("#")) {
+			hex = hex.substring(1);
+		}
+		if (hex.length() != 6) {
+			return null;
+		}
+		for (int i = 0; i < hex.length(); i++) {
+			if (Character.digit(hex.charAt(i), 16) < 0) {
+				return null;
+			}
+		}
+		return Integer.parseInt(hex, 16);
 	}
 
 	public void save() {
