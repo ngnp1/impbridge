@@ -1,8 +1,6 @@
 package com.wynnbridge;
 
 import com.wynnbridge.chat.GuildChatClassifier;
-import com.wynnbridge.chat.ImageLinks;
-import com.wynnbridge.chat.ImagePreviewManager;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -18,9 +16,7 @@ import net.minecraft.util.Identifier;
 
 import java.net.URI;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -169,55 +165,30 @@ public final class ChatBridgeHooks {
 	}
 
 	/** A bridge line: name, text and glyphs each follow their configured colour. */
-	public static void showDiscordChat(int nameColor, int messageColor, boolean previews,
-			String author, String content, List<BridgeProtocol.Attachment> attachments) {
-		showDiscordChat(nameColor, messageColor, previews, author, content, attachments, List.of());
-	}
-
-	public static void showDiscordChat(int nameColor, int messageColor, boolean previews,
-			String author, String content, List<BridgeProtocol.Attachment> attachments,
+	public static void showDiscordChat(int nameColor, int messageColor, String author, String content,
 			List<BridgeProtocol.Embed> embeds) {
-		Set<String> seenUrls = new HashSet<>();
-		String displayContent = suppressKlipySourceLinks(content, attachments, embeds);
-		MutableText body = linkify(displayContent, messageColor, previews, seenUrls);
+		MutableText body = linkify(content, messageColor);
 		for (BridgeProtocol.Embed embed : embeds) {
-			appendPart(body, embedText(embed, messageColor, previews, seenUrls));
-		}
-		List<BridgeProtocol.Attachment> images = new ArrayList<>(attachments);
-		for (BridgeProtocol.Embed embed : embeds) {
-			if (!embed.imageUrl().isEmpty()) {
-				images.add(new BridgeProtocol.Attachment(embed.imageUrl(), "embed image"));
-			}
-			if (!embed.thumbnailUrl().isEmpty()) {
-				images.add(new BridgeProtocol.Attachment(embed.thumbnailUrl(), "embed thumbnail"));
-			}
-		}
-		for (BridgeProtocol.Attachment attachment : images) {
-			if (previews && ImageLinks.isPreviewable(attachment.url())
-						&& !seenUrls.add(urlKey(attachment.url()))) {
-				continue;
-			}
-			appendPart(body, attachmentToken(attachment, messageColor, previews));
+			appendPart(body, embedText(embed, messageColor));
 		}
 		themedLine(ICON_FONT, ICON, BADGE_FONT, BADGE, TextColor.fromRgb(messageColor),
 				" " + author + ": ", nameColor, body);
 	}
 
-	private static MutableText embedText(BridgeProtocol.Embed embed, int color, boolean previews,
-			Set<String> seenUrls) {
+	private static MutableText embedText(BridgeProtocol.Embed embed, int color) {
 		MutableText text = Text.empty();
 		if (!embed.author().isEmpty()) {
 			appendPart(text, colored(embed.author(), color));
 		}
 		if (!embed.title().isEmpty()) {
 			MutableText title = embed.url().isEmpty()
-					? colored(embed.title(), color) : link(embed.title(), embed.url(), color, false);
+					? colored(embed.title(), color) : link(embed.title(), embed.url(), color);
 			appendPart(text, title);
 		} else if (!embed.url().isEmpty()) {
-			appendPart(text, link(embed.url(), embed.url(), color, false));
+			appendPart(text, link(embed.url(), embed.url(), color));
 		}
 		if (!embed.description().isEmpty()) {
-			appendPart(text, linkify(embed.description(), color, previews, seenUrls));
+			appendPart(text, linkify(embed.description(), color));
 		}
 		for (BridgeProtocol.EmbedField field : embed.fields()) {
 			String label = field.name().isEmpty() ? "" : field.name() + ": ";
@@ -239,48 +210,10 @@ public final class ChatBridgeHooks {
 		target.append(part);
 	}
 
-	private static String urlKey(String url) {
-		try {
-			return URI.create(url.trim()).normalize().toString();
-		} catch (IllegalArgumentException e) {
-			return url;
-		}
-	}
+	private static final Pattern LINK_PATTERN = Pattern.compile("https?://\\S+");
 
-	private static final Pattern LINK_PATTERN = Pattern.compile(
-			"\\[sticker: (?<sname>[^\\]]{1,64})\\] (?<surl>https?://\\S+)|(?<url>https?://\\S+)");
-	private static final Pattern KLIPY_PAGE_LINK_PATTERN = Pattern.compile(
-			"https?://(?:www\\.)?klipy\\.com/sites/[^\\s<>]+", Pattern.CASE_INSENSITIVE);
-
-	private static String suppressKlipySourceLinks(String content,
-			List<BridgeProtocol.Attachment> attachments, List<BridgeProtocol.Embed> embeds) {
-		if (content == null || content.isEmpty()) {
-			return content;
-		}
-		boolean hasKlipyImage = attachments.stream().anyMatch(attachment -> ImageLinks.isKlipyImage(attachment.url()));
-		if (!hasKlipyImage) {
-			hasKlipyImage = embeds.stream().anyMatch(embed ->
-					ImageLinks.isKlipyImage(embed.imageUrl()) || ImageLinks.isKlipyImage(embed.thumbnailUrl()));
-		}
-		if (!hasKlipyImage) {
-			return content;
-		}
-
-		Matcher matcher = KLIPY_PAGE_LINK_PATTERN.matcher(content);
-		StringBuffer cleaned = new StringBuffer();
-		while (matcher.find()) {
-			if (ImageLinks.isKlipyPage(matcher.group())) {
-				matcher.appendReplacement(cleaned, "");
-			} else {
-				matcher.appendReplacement(cleaned, Matcher.quoteReplacement(matcher.group()));
-			}
-		}
-		matcher.appendTail(cleaned);
-		return cleaned.toString().replaceAll("[ \\t]{2,}", " ").trim();
-	}
-
-	/** Clickable http(s) URLs, plus image/GIF labels with the hover-preview marker. */
-	private static MutableText linkify(String content, int color, boolean previews, Set<String> seenUrls) {
+	/** Clickable http(s) URLs in relayed text and embed descriptions. */
+	private static MutableText linkify(String content, int color) {
 		MutableText out = Text.empty();
 		if (content == null || content.isEmpty()) {
 			return out;
@@ -291,21 +224,8 @@ public final class ChatBridgeHooks {
 			if (matcher.start() > last) {
 				out.append(colored(content.substring(last, matcher.start()), color));
 			}
-			String stickerName = matcher.group("sname");
-			String url = stickerName != null ? matcher.group("surl") : matcher.group("url");
-			if (previews && ImageLinks.isPreviewable(url) && !seenUrls.add(urlKey(url))) {
-				last = matcher.end();
-				continue;
-			}
-			String label;
-			if (stickerName != null) {
-				label = "[sticker: " + stickerName + "]";
-			} else if (ImageLinks.isPreviewable(url)) {
-				label = ImageLinks.label(url);
-			} else {
-				label = url;
-			}
-			out.append(link(label, url, color, previews && ImageLinks.isPreviewable(url)));
+			String url = matcher.group();
+			out.append(link(url, url, color));
 			last = matcher.end();
 		}
 		if (last < content.length()) {
@@ -314,35 +234,16 @@ public final class ChatBridgeHooks {
 		return out;
 	}
 
-	private static MutableText attachmentToken(BridgeProtocol.Attachment attachment, int color,
-			boolean previews) {
-		String url = attachment.url();
-		boolean preview = previews && ImageLinks.isPreviewable(url);
-		String label = preview ? ImageLinks.label(url) : "[" + attachmentName(attachment.name()) + "]";
-		return link(label, url, color, preview);
-	}
-
-	private static String attachmentName(String name) {
-		if (name == null) {
-			return "attachment";
-		}
-		String cleaned = name.replaceAll("[\\p{Cntrl}\\[\\]]", "").trim();
-		if (cleaned.isEmpty()) {
-			return "attachment";
-		}
-		return cleaned.length() > 40 ? cleaned.substring(0, 37) + "..." : cleaned;
-	}
 
 	private static MutableText colored(String text, int color) {
 		return Text.literal(text).styled(style -> withChatFont(style.withColor(TextColor.fromRgb(color))));
 	}
 
-	private static MutableText link(String label, String url, int color, boolean preview) {
+	private static MutableText link(String label, String url, int color) {
 		Style style = withChatFont(Style.EMPTY.withColor(TextColor.fromRgb(color)).withUnderline(true));
 		try {
 			style = style.withClickEvent(new ClickEvent.OpenUrl(URI.create(url)));
-			style = style.withHoverEvent(new HoverEvent.ShowText(Text.literal(
-					preview ? ImagePreviewManager.HOVER_MARKER + url : "Open " + url)));
+			style = style.withHoverEvent(new HoverEvent.ShowText(Text.literal("Open " + url)));
 		} catch (IllegalArgumentException ignored) {
 			// Leave the label as plain text when the URL is not a valid URI.
 		}

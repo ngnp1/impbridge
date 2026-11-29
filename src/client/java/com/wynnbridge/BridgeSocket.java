@@ -450,15 +450,14 @@ public final class BridgeSocket {
 				case "chat" -> {
 					String author = text(payload, "author");
 					String content = DiscordText.customEmojiAsText(text(payload, "content"));
-					List<BridgeProtocol.Attachment> attachments = parseAttachments(payload);
 					List<BridgeProtocol.Embed> embeds = BridgeProtocol.embeds(payload);
 					if (config.debugChat) {
-						WynnBridgeClient.LOGGER.info("discord -> game: {}: {} ({} attachment(s), {} embed(s))",
-								author, content, attachments.size(), embeds.size());
+						WynnBridgeClient.LOGGER.info("discord -> game: {}: {} ({} embed(s))",
+								author, content, embeds.size());
 					}
-					if (config.showDiscordChat && (!content.isEmpty() || !attachments.isEmpty() || !embeds.isEmpty())) {
+					if (config.showDiscordChat && (!content.isEmpty() || !embeds.isEmpty())) {
 						ChatBridgeHooks.showDiscordChat(config.chatNameColorRgb(), config.chatColorRgb(),
-								config.showImagePreviews, author, content, attachments, embeds);
+								author, content, embeds);
 					}
 				}
 				case "titles" -> {
@@ -496,28 +495,6 @@ public final class BridgeSocket {
 
 	private static String text(JsonObject payload, String key) {
 		return BridgeProtocol.text(payload, key);
-	}
-
-	/** At most four attachment/sticker URLs, each one object with a string url and name. */
-	private static List<BridgeProtocol.Attachment> parseAttachments(JsonObject payload) {
-		if (!payload.has("attachments") || !payload.get("attachments").isJsonArray()) {
-			return List.of();
-		}
-		List<BridgeProtocol.Attachment> attachments = new ArrayList<>();
-		for (JsonElement element : payload.getAsJsonArray("attachments")) {
-			if (attachments.size() >= 4) {
-				break;
-			}
-			if (!element.isJsonObject()) {
-				continue;
-			}
-			JsonObject attachment = element.getAsJsonObject();
-			String url = text(attachment, "url");
-			if (!url.isEmpty()) {
-				attachments.add(new BridgeProtocol.Attachment(url, text(attachment, "name")));
-			}
-		}
-		return attachments;
 	}
 
 	/** Logs the failure class without a message that can contain the bridge host. */

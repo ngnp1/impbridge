@@ -37,18 +37,6 @@ class BridgeConfigColorTest {
 		assertEquals(0xCF0042, config.chatNameColorRgb());
 	}
 
-	@Test
-	void previewSizeIsClampedToAUsableRange() {
-		BridgeConfig config = new BridgeConfig();
-		config.imagePreviewSize = 0;
-		assertEquals(40, config.imagePreviewSizePercent());
-		config.imagePreviewSize = 5;
-		assertEquals(10, config.imagePreviewSizePercent());
-		config.imagePreviewSize = 200;
-		assertEquals(90, config.imagePreviewSizePercent());
-		config.imagePreviewSize = 55;
-		assertEquals(55, config.imagePreviewSizePercent());
-	}
 
 	@Test
 	void rejectsIncompleteOrNonHexValues() {

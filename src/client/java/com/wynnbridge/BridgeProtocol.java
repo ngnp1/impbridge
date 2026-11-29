@@ -14,16 +14,12 @@ final class BridgeProtocol {
 	record Frame(String operation, JsonObject payload) {
 	}
 
-	/** One attachment or sticker URL forwarded by the bot with a chat frame. */
-	record Attachment(String url, String name) {
-	}
-
 	record EmbedField(String name, String value) {
 	}
 
-	/** Displayable Discord embed data. */
+	/** Textual Discord embed data, excluding media previews. */
 	record Embed(String title, String description, String url, String author, List<EmbedField> fields,
-			String footer, String imageUrl, String thumbnailUrl) {
+			String footer) {
 	}
 
 	private BridgeProtocol() {
@@ -67,10 +63,6 @@ final class BridgeProtocol {
 					? text(object.getAsJsonObject("author"), "name") : "";
 			String footer = object.has("footer") && object.get("footer").isJsonObject()
 					? text(object.getAsJsonObject("footer"), "text") : "";
-			String imageUrl = object.has("image") && object.get("image").isJsonObject()
-					? text(object.getAsJsonObject("image"), "url") : "";
-			String thumbnailUrl = object.has("thumbnail") && object.get("thumbnail").isJsonObject()
-					? text(object.getAsJsonObject("thumbnail"), "url") : "";
 			List<EmbedField> fields = new ArrayList<>();
 			if (object.has("fields") && object.get("fields").isJsonArray()) {
 				for (JsonElement fieldElement : object.getAsJsonArray("fields")) {
@@ -88,7 +80,7 @@ final class BridgeProtocol {
 				}
 			}
 			embeds.add(new Embed(text(object, "title"), text(object, "description"), text(object, "url"),
-					author, List.copyOf(fields), footer, imageUrl, thumbnailUrl));
+					author, List.copyOf(fields), footer));
 		}
 		return List.copyOf(embeds);
 	}
