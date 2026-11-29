@@ -24,8 +24,8 @@ public final class BridgeConfigScreen extends Screen {
 	private static final int MESSAGE_ROW = 54;
 	private static final int PREVIEW_ROW = 84;
 	private static final int DONE_ROW = 102;
-	private static final String PREVIEW_AUTHOR = "Alice";
-	private static final String PREVIEW_MESSAGE = "hello from Discord";
+	private static final String PREVIEW_AUTHOR = "Bob";
+	private static final String PREVIEW_MESSAGE = "hello from the other side";
 
 	private final BridgeConfig config;
 	private ButtonWidget receiveButton;
@@ -33,7 +33,7 @@ public final class BridgeConfigScreen extends Screen {
 	private TextFieldWidget messageField;
 
 	public BridgeConfigScreen(BridgeConfig config) {
-		super(Text.literal("Imperial Client Chat"));
+		super(Text.literal("Imperial Client"));
 		this.config = config;
 	}
 
@@ -93,8 +93,6 @@ public final class BridgeConfigScreen extends Screen {
 
 		int center = this.width / 2;
 		context.drawCenteredTextWithShadow(this.textRenderer, this.title, center, panelTop() + 16, 0xFFFFFFFF);
-		context.drawCenteredTextWithShadow(this.textRenderer,
-				Text.literal("Changes apply immediately"), center, panelTop() + 30, 0xFFA0A0A0);
 
 		int x = panelLeft() + 20;
 		int y = panelTop() + 44;

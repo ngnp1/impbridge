@@ -8,11 +8,10 @@ import com.wynnbridge.chat.DiscordText;
 
 import java.net.URI;
 import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,11 +76,6 @@ public final class BridgeSocket {
 		this.config = config;
 		this.mailStore = mailStore;
 	}
-
-	public boolean isAuthenticated() {
-		return authenticated;
-	}
-
 
 	public void connect(String player) {
 		this.playerName = player;

@@ -43,7 +43,7 @@ public final class BridgeConfig {
 
 	public String chatNameColor = DEFAULT_CHAT_NAME_COLOR;
 
-	/** Log every incoming chat line so the guild pattern can be tuned. */
+	/** Log incoming chat lines to help diagnose guild-chat matching. */
 	public boolean debugChat = false;
 
 	/**
@@ -123,22 +123,6 @@ public final class BridgeConfig {
 		compiledPattern = null;
 		cachedChatColor = -1;
 		cachedChatNameColor = -1;
-	}
-
-	/**
-	 * Validates, applies and persists a new guild pattern.
-	 *
-	 * @return {@code null} on success, otherwise the pattern error
-	 */
-	public String setPattern(String regex) {
-		try {
-			compiledPattern = Pattern.compile(regex);
-		} catch (PatternSyntaxException e) {
-			return e.getDescription();
-		}
-		guildPattern = regex;
-		save();
-		return null;
 	}
 
 	/**

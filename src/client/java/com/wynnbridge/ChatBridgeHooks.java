@@ -139,9 +139,6 @@ public final class ChatBridgeHooks {
 	 */
 	private static volatile StyleSpriteSource chatFont;
 
-	public static String chatFontName() {
-		return chatFont instanceof StyleSpriteSource.Font font ? font.id().toString() : "default";
-	}
 
 	private static Style withChatFont(Style style) {
 		StyleSpriteSource font = chatFont;

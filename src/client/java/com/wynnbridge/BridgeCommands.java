@@ -31,7 +31,7 @@ public final class BridgeCommands {
 	public static void register(BridgeSocket socket, MailStore mailStore) {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
 			registerMail(dispatcher, socket, mailStore);
-			registerBridge(dispatcher, socket, mailStore);
+			registerBridge(dispatcher, socket);
 		});
 	}
 
@@ -91,7 +91,7 @@ public final class BridgeCommands {
 
 	/** The {@code /bridge} command tree. */
 	private static void registerBridge(CommandDispatcher<FabricClientCommandSource> dispatcher,
-			BridgeSocket socket, MailStore mailStore) {
+			BridgeSocket socket) {
 		dispatcher.register(ClientCommandManager.literal("bridge")
 				.then(ClientCommandManager.literal("join")
 						.executes(context -> {
@@ -103,7 +103,7 @@ public final class BridgeCommands {
 							}
 							if (socket.applyLink(link)) {
 								feedback(source, "bridge link applied");
-								feedback(source, "connecting - check /bridge status");
+								feedback(source, "connecting to the bridge");
 								return 1;
 							}
 							feedback(source, "invalid bridge link");
@@ -116,34 +116,13 @@ public final class BridgeCommands {
 							feedback(context.getSource(), "opening chat settings");
 							return 1;
 						}))
-				.then(ClientCommandManager.literal("status")
-						.executes(context -> {
-							FabricClientCommandSource source = context.getSource();
-							BridgeConfig config = WynnBridgeClient.config();
-							feedback(source, "bridge: " + (config.isConfigured() ? "configured" : "not configured"));
-							feedback(source, "connected: " + (socket.isAuthenticated() ? "yes" : "no"));
-							feedback(source, "unread mail: " + mailStore.unreadCount());
-							feedback(source, "chat: to game " + (config.showDiscordChat ? "on" : "off")
-									+ ", debug: " + (config.debugChat ? "on" : "off"));
-							feedback(source, "name colour: " + config.chatNameColor);
-							feedback(source, "text & badge colour: " + config.chatColor);
-							feedback(source, "pattern: " + config.guildPattern);
-							feedback(source, "chat font: " + ChatBridgeHooks.chatFontName());
-							return 1;
-						}))
 				.then(ClientCommandManager.literal("reload")
 						.executes(context -> {
 							FabricClientCommandSource source = context.getSource();
 							BridgeConfig config = WynnBridgeClient.config();
 							config.reload();
 							feedback(source, "reloaded config/wynnbridge.json");
-							feedback(source, "bridge: " + (config.isConfigured() ? "configured" : "not configured"));
-							feedback(source, "chat: to game " + (config.showDiscordChat ? "on" : "off")
-									+ ", debug: " + (config.debugChat ? "on" : "off"));
-							feedback(source, "name colour: " + config.chatNameColor);
-							feedback(source, "text & badge colour: " + config.chatColor);
-							feedback(source, "pattern: " + config.guildPattern);
-							feedback(source, "run /bridge reconnect if the settings changed");
+							feedback(source, "run /bridge reconnect if the connection settings changed");
 							return 1;
 						}))
 				.then(ClientCommandManager.literal("debug")
@@ -161,18 +140,6 @@ public final class BridgeCommands {
 									config.debugChat = false;
 									config.save();
 									feedback(context.getSource(), "chat logging off");
-									return 1;
-								})))
-				.then(ClientCommandManager.literal("pattern")
-						.then(ClientCommandManager.argument("regex", StringArgumentType.greedyString())
-								.executes(context -> {
-									BridgeConfig config = WynnBridgeClient.config();
-									String error = config.setPattern(StringArgumentType.getString(context, "regex"));
-									if (error != null) {
-										feedback(context.getSource(), "invalid regex: " + error);
-										return 0;
-									}
-									feedback(context.getSource(), "pattern set: " + config.guildPattern);
 									return 1;
 								})))
 				.then(ClientCommandManager.literal("reconnect")
@@ -474,7 +441,9 @@ public final class BridgeCommands {
 	}
 
 	private static void showHelp(FabricClientCommandSource source) {
-		feedback(source, "Imperial Client commands:");
+		feedback(source, "Imperial Client commands");
+		feedback(source, "");
+		feedback(source, "Mail");
 		feedback(source, "/mail send <player> <title> <text> - send mail (quote multi-word titles)");
 		feedback(source, "/mail inbox [unread|read] [page] - list mail, unread first");
 		feedback(source, "/mail sent [page] - list the mail you sent");
@@ -482,15 +451,16 @@ public final class BridgeCommands {
 		feedback(source, "/mail read sent <n> - open sent mail at position n");
 		feedback(source, "/mail clear <all|n|x-y> [from <player>] - delete mail");
 		feedback(source, "/mail clear sent <all|n|x-y> - delete sent mail");
-		feedback(source, "/bridge join - apply the bridge link copied from Discord");
-		feedback(source, "/bridge config - toggle the chat directions and set the chat colours");
-		feedback(source, "/bridge status - connection and chat settings");
+		feedback(source, "");
+		feedback(source, "Bridge");
+		feedback(source, "/bridge config - set Discord chat visibility and chat colours");
 		feedback(source, "/bridge reconnect - reconnect to the bridge");
-		feedback(source, "/bridge pattern <regex> - matcher for guild chat lines");
-		feedback(source, "/bridge debug on|off - log incoming chat lines");
 		feedback(source, "/bridge reload - reload config/wynnbridge.json");
+		feedback(source, "/bridge debug on|off - log incoming chat lines");
+		feedback(source, "");
+		feedback(source, "System");
 		feedback(source, "/bridge update - download the newest release");
-		feedback(source, "/bridge help - this list");
+		feedback(source, "/bridge help - show this list");
 	}
 
 	private static void feedback(FabricClientCommandSource source, String message) {
