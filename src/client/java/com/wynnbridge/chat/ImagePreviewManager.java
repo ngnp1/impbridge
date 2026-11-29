@@ -246,8 +246,17 @@ public final class ImagePreviewManager {
 				pendingOrder.addLast(url);
 				trimPending();
 			} catch (Exception e) {
-				WynnBridgeClient.LOGGER.warn("Could not load image preview from {} {} (signed={})",
-						hostOf(url), pathOf(url), hasDiscordSignature(url), e);
+				if (e instanceof HttpStatusException status && status.status == 404 && isDiscordCdn(url)) {
+					String cause = hasDiscordSignature(url)
+							? "the attachment may have been deleted or its signature expired"
+							: "the URL has no Discord signature; ensure the bridge preserves the original URL query string, "
+									+ "or check whether the attachment was deleted";
+					WynnBridgeClient.LOGGER.warn("Discord image preview ended with HTTP 404 after trying both CDN hosts "
+							+ "for {} {} (signed={}): {}", hostOf(url), pathOf(url), hasDiscordSignature(url), cause);
+				} else {
+					WynnBridgeClient.LOGGER.warn("Could not load image preview from {} {} (signed={})",
+							hostOf(url), pathOf(url), hasDiscordSignature(url), e);
+				}
 				states.put(url, State.ERROR);
 			}
 		});
@@ -769,6 +778,11 @@ public final class ImagePreviewManager {
 		} catch (IllegalArgumentException e) {
 			return "";
 		}
+	}
+
+	private static boolean isDiscordCdn(String url) {
+		String host = hostOf(url);
+		return "cdn.discordapp.com".equals(host) || "media.discordapp.net".equals(host);
 	}
 
 	private static boolean hasDiscordSignature(String url) {
