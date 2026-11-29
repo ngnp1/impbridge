@@ -128,6 +128,8 @@ public final class BridgeCommands {
 									+ ", debug: " + (config.debugChat ? "on" : "off"));
 							feedback(source, "name colour: " + config.chatNameColor);
 							feedback(source, "text & badge colour: " + config.chatColor);
+							feedback(source, "image previews: " + (config.showImagePreviews ? "on" : "off")
+									+ " (" + config.imagePreviewSizePercent() + "%)");
 							feedback(source, "pattern: " + config.guildPattern);
 							feedback(source, "chat font: " + ChatBridgeHooks.chatFontName());
 							return 1;
@@ -144,6 +146,8 @@ public final class BridgeCommands {
 									+ ", debug: " + (config.debugChat ? "on" : "off"));
 							feedback(source, "name colour: " + config.chatNameColor);
 							feedback(source, "text & badge colour: " + config.chatColor);
+							feedback(source, "image previews: " + (config.showImagePreviews ? "on" : "off")
+									+ " (" + config.imagePreviewSizePercent() + "%)");
 							feedback(source, "pattern: " + config.guildPattern);
 							feedback(source, "run /bridge reconnect if the settings changed");
 							return 1;

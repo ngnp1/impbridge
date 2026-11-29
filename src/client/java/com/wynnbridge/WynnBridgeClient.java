@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.MinecraftClient;
+import com.wynnbridge.chat.ImagePreviewManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,7 +28,10 @@ public final class WynnBridgeClient implements ClientModInitializer {
 
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) ->
 				socket.connect(client.getSession().getUsername()));
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> socket.disconnect());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+			socket.disconnect();
+			ImagePreviewManager.clear();
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(client -> socket.tick());
 
 		LOGGER.info("WynnBridge ready");

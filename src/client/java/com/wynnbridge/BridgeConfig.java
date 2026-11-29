@@ -35,6 +35,12 @@ public final class BridgeConfig {
 	/** Show messages relayed from Discord in the Minecraft chat HUD. */
 	public boolean showDiscordChat = true;
 
+	/** Show hover previews for image and GIF links relayed from Discord. */
+	public boolean showImagePreviews = true;
+
+	/** Preview box size as a percentage of the game window. */
+	public int imagePreviewSize = 40;
+
 	/** Colour of bridged Discord chat lines, as {@code #RRGGBB}. */
 	public static final String DEFAULT_CHAT_COLOR = "#FD4988";
 
@@ -122,6 +128,8 @@ public final class BridgeConfig {
 		}
 		forwardGuildChat = parsed.forwardGuildChat;
 		showDiscordChat = parsed.showDiscordChat;
+		showImagePreviews = parsed.showImagePreviews;
+		imagePreviewSize = parsed.imagePreviewSize;
 		debugChat = parsed.debugChat;
 		compiledPattern = null;
 		cachedChatColor = -1;
@@ -193,6 +201,14 @@ public final class BridgeConfig {
 			cachedChatNameColor = rgbOr(chatNameColor, DEFAULT_CHAT_NAME_COLOR);
 		}
 		return cachedChatNameColor;
+	}
+
+	/** The preview size clamped to a usable percentage, defaulting to 40 for old configs. */
+	public int imagePreviewSizePercent() {
+		if (imagePreviewSize <= 0) {
+			return 40;
+		}
+		return Math.max(10, Math.min(90, imagePreviewSize));
 	}
 
 	private static int rgbOr(String value, String fallback) {

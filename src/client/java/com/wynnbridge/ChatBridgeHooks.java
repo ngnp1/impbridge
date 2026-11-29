@@ -1,10 +1,14 @@
 package com.wynnbridge;
 
 import com.wynnbridge.chat.GuildChatClassifier;
+import com.wynnbridge.chat.ImageLinks;
+import com.wynnbridge.chat.ImagePreviewManager;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.hud.ChatHud;
+import net.minecraft.text.ClickEvent;
+import net.minecraft.text.HoverEvent;
 import net.minecraft.text.MutableText;
 import net.minecraft.text.Text;
 import net.minecraft.text.Style;
@@ -12,8 +16,11 @@ import net.minecraft.text.StyleSpriteSource;
 import net.minecraft.text.TextColor;
 import net.minecraft.util.Identifier;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 
 /**
@@ -160,9 +167,88 @@ public final class ChatBridgeHooks {
 	}
 
 	/** A bridge line: name, text and glyphs each follow their configured colour. */
-	public static void showDiscordChat(int nameColor, int messageColor, String author, String content) {
+	public static void showDiscordChat(int nameColor, int messageColor, boolean previews,
+			String author, String content, List<BridgeProtocol.Attachment> attachments) {
+		MutableText body = linkify(content, messageColor, previews);
+		boolean first = body.getString().isEmpty();
+		for (BridgeProtocol.Attachment attachment : attachments) {
+			if (!first) {
+				body.append(Text.literal(" "));
+			}
+			body.append(attachmentToken(attachment, messageColor, previews));
+			first = false;
+		}
 		themedLine(ICON_FONT, ICON, BADGE_FONT, BADGE, TextColor.fromRgb(messageColor),
-				" " + author + ": ", nameColor, content, messageColor);
+				" " + author + ": ", nameColor, body);
+	}
+
+	private static final Pattern LINK_PATTERN = Pattern.compile(
+			"\\[sticker: (?<sname>[^\\]]{1,64})\\] (?<surl>https?://\\S+)|(?<url>https?://\\S+)");
+
+	/** Clickable http(s) URLs, plus image/GIF labels with the hover-preview marker. */
+	private static MutableText linkify(String content, int color, boolean previews) {
+		MutableText out = Text.empty();
+		if (content == null || content.isEmpty()) {
+			return out;
+		}
+		Matcher matcher = LINK_PATTERN.matcher(content);
+		int last = 0;
+		while (matcher.find()) {
+			if (matcher.start() > last) {
+				out.append(colored(content.substring(last, matcher.start()), color));
+			}
+			String stickerName = matcher.group("sname");
+			String url = stickerName != null ? matcher.group("surl") : matcher.group("url");
+			String label;
+			if (stickerName != null) {
+				label = "[sticker: " + stickerName + "]";
+			} else if (ImageLinks.isPreviewable(url)) {
+				label = ImageLinks.label(url);
+			} else {
+				label = url;
+			}
+			out.append(link(label, url, color, previews && ImageLinks.isPreviewable(url)));
+			last = matcher.end();
+		}
+		if (last < content.length()) {
+			out.append(colored(content.substring(last), color));
+		}
+		return out;
+	}
+
+	private static MutableText attachmentToken(BridgeProtocol.Attachment attachment, int color,
+			boolean previews) {
+		String url = attachment.url();
+		boolean preview = previews && ImageLinks.isPreviewable(url);
+		String label = preview ? ImageLinks.label(url) : "[" + attachmentName(attachment.name()) + "]";
+		return link(label, url, color, preview);
+	}
+
+	private static String attachmentName(String name) {
+		if (name == null) {
+			return "attachment";
+		}
+		String cleaned = name.replaceAll("[\\p{Cntrl}\\[\\]]", "").trim();
+		if (cleaned.isEmpty()) {
+			return "attachment";
+		}
+		return cleaned.length() > 40 ? cleaned.substring(0, 37) + "..." : cleaned;
+	}
+
+	private static MutableText colored(String text, int color) {
+		return Text.literal(text).styled(style -> withChatFont(style.withColor(TextColor.fromRgb(color))));
+	}
+
+	private static MutableText link(String label, String url, int color, boolean preview) {
+		Style style = withChatFont(Style.EMPTY.withColor(TextColor.fromRgb(color)).withUnderline(true));
+		try {
+			style = style.withClickEvent(new ClickEvent.OpenUrl(URI.create(url)));
+			style = style.withHoverEvent(new HoverEvent.ShowText(Text.literal(
+					preview ? ImagePreviewManager.HOVER_MARKER + url : "Open " + url)));
+		} catch (IllegalArgumentException ignored) {
+			// Leave the label as plain text when the URL is not a valid URI.
+		}
+		return Text.literal(label).setStyle(style);
 	}
 
 	/** A read mail: {@code sender: "title"} on one line, a gap, then the body. */
@@ -391,6 +477,15 @@ public final class ChatBridgeHooks {
 			StyleSpriteSource badgeFont, String badge,
 			String prefix, int prefixRgb, String body, int bodyRgb) {
 		themedLine(iconFont, icon, badgeFont, badge, null, prefix, prefixRgb, body, bodyRgb);
+	}
+
+	private static void themedLine(StyleSpriteSource iconFont, String icon,
+			StyleSpriteSource badgeFont, String badge, TextColor headColor,
+			String prefix, int prefixRgb, MutableText body) {
+		MutableText line = themedHead(iconFont, icon, badgeFont, badge, headColor);
+		line.append(Text.literal(prefix).styled(style -> withChatFont(style.withColor(TextColor.fromRgb(prefixRgb)))));
+		line.append(body);
+		post(line);
 	}
 
 	private static void themedLine(StyleSpriteSource iconFont, String icon,

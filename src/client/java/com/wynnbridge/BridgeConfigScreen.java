@@ -30,6 +30,8 @@ public final class BridgeConfigScreen extends Screen {
 	private final BridgeConfig config;
 	private ButtonWidget forwardButton;
 	private ButtonWidget receiveButton;
+	private ButtonWidget previewsButton;
+	private ButtonWidget sizeButton;
 	private TextFieldWidget nameField;
 	private TextFieldWidget messageField;
 
@@ -63,9 +65,32 @@ public final class BridgeConfigScreen extends Screen {
 				config.chatColor, config::setChatColor);
 
 		addDrawableChild(ButtonWidget.builder(Text.literal("Done"), button -> close())
-				.dimensions(x, y + DONE_ROW, BUTTON_WIDTH, BUTTON_HEIGHT).build());
+				.dimensions(x + 160, y + DONE_ROW, 60, BUTTON_HEIGHT).build());
+
+		previewsButton = addDrawableChild(ButtonWidget.builder(Text.empty(), button -> {
+			config.showImagePreviews = !config.showImagePreviews;
+			config.save();
+			refreshLabels();
+		}).dimensions(x, y + DONE_ROW, 95, BUTTON_HEIGHT).build());
+
+		sizeButton = addDrawableChild(ButtonWidget.builder(Text.empty(), button -> {
+			config.imagePreviewSize = nextPreviewSize(config.imagePreviewSizePercent());
+			config.save();
+			refreshLabels();
+		}).dimensions(x + 100, y + DONE_ROW, 55, BUTTON_HEIGHT).build());
 
 		refreshLabels();
+	}
+
+	private static final int[] PREVIEW_SIZES = {25, 40, 50, 60, 75};
+
+	private static int nextPreviewSize(int current) {
+		for (int size : PREVIEW_SIZES) {
+			if (size > current) {
+				return size;
+			}
+		}
+		return PREVIEW_SIZES[0];
 	}
 
 	/** A hex field that applies its value as soon as a complete colour is typed. */
@@ -89,6 +114,8 @@ public final class BridgeConfigScreen extends Screen {
 	private void refreshLabels() {
 		forwardButton.setMessage(Text.literal("Guild chat to Discord: " + onOff(config.forwardGuildChat)));
 		receiveButton.setMessage(Text.literal("Discord chat in game: " + onOff(config.showDiscordChat)));
+		previewsButton.setMessage(Text.literal("Previews: " + onOff(config.showImagePreviews)));
+		sizeButton.setMessage(Text.literal("Size " + config.imagePreviewSizePercent() + "%"));
 	}
 
 	private static String onOff(boolean enabled) {

@@ -11,6 +11,10 @@ final class BridgeProtocol {
 	record Frame(String operation, JsonObject payload) {
 	}
 
+	/** One attachment or sticker URL forwarded by the bot with a chat frame. */
+	record Attachment(String url, String name) {
+	}
+
 	private BridgeProtocol() {
 	}
 
