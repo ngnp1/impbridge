@@ -14,6 +14,8 @@ import javax.imageio.metadata.IIOMetadata;
 import javax.imageio.spi.IIORegistry;
 import javax.imageio.spi.IIOServiceProvider;
 import javax.imageio.stream.ImageInputStream;
+import java.awt.AlphaComposite;
+import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -54,7 +56,7 @@ public final class ImagePreviewManager {
 	private static final int CONNECT_TIMEOUT_MS = 10_000;
 	private static final int READ_TIMEOUT_MS = 10_000;
 	private static final long MAX_IMAGE_BYTES = 12L * 1024 * 1024;
-	private static final int MAX_GIF_FRAMES = 30;
+	private static final int MAX_ANIMATION_FRAMES = 30;
 	private static final int MAX_DIMENSION = 320;
 	private static final int DEFAULT_FRAME_DELAY_MS = 100;
 	private static final int MAX_CACHED = 8;
@@ -336,12 +338,13 @@ public final class ImagePreviewManager {
 	}
 
 	private static String swapHost(URI uri, String host) {
-		try {
-			return new URI(uri.getScheme(), uri.getUserInfo(), host, uri.getPort(),
-					uri.getPath(), uri.getQuery(), uri.getFragment()).toString();
-		} catch (Exception e) {
-			return uri.toString();
-		}
+		String userInfo = uri.getRawUserInfo();
+		String authority = (userInfo == null ? "" : userInfo + "@") + host
+				+ (uri.getPort() == -1 ? "" : ":" + uri.getPort());
+		return uri.getScheme() + "://" + authority
+				+ (uri.getRawPath() == null ? "" : uri.getRawPath())
+				+ (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery())
+				+ (uri.getRawFragment() == null ? "" : "#" + uri.getRawFragment());
 	}
 
 	private static byte[] readBounded(InputStream input, long limit) throws IOException {
@@ -366,6 +369,10 @@ public final class ImagePreviewManager {
 				return animated;
 			}
 		}
+		Frames animatedWebp = decodeAnimatedWebp(data);
+		if (animatedWebp != null) {
+			return animatedWebp;
+		}
 
 		try {
 			NativeImage image = NativeImage.read(data);
@@ -379,6 +386,91 @@ public final class ImagePreviewManager {
 			throw new IOException("no decoder could read the image");
 		}
 		return new Frames(new NativeImage[]{toNativeImage(downscale(frame))}, new int[]{0});
+	}
+
+	private static Frames decodeAnimatedWebp(byte[] data) {
+		WebpAnimation.Data animation = WebpAnimation.parse(data, MAX_ANIMATION_FRAMES);
+		if (animation == null || animation.frames().size() <= 1
+				|| animation.width() > MAX_DIMENSION * 8 || animation.height() > MAX_DIMENSION * 8) {
+			return null;
+		}
+
+		try (ImageInputStream input = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+			if (input == null) {
+				return null;
+			}
+			Iterator<ImageReader> readers = ImageIO.getImageReadersByFormatName("webp");
+			if (!readers.hasNext()) {
+				return null;
+			}
+			ImageReader reader = readers.next();
+			try {
+				reader.setInput(input, false, false);
+				int frameCount = Math.min(animation.frames().size(),
+						Math.min(reader.getNumImages(true), MAX_ANIMATION_FRAMES));
+				if (frameCount <= 1) {
+					return null;
+				}
+
+				BufferedImage canvas = new BufferedImage(animation.width(), animation.height(),
+						BufferedImage.TYPE_INT_ARGB);
+				fillCanvas(canvas, animation.backgroundArgb(), 0, 0, canvas.getWidth(), canvas.getHeight());
+				NativeImage[] images = new NativeImage[frameCount];
+				int[] delaysMs = new int[frameCount];
+				WebpAnimation.Frame previous = null;
+				try {
+					for (int i = 0; i < frameCount; i++) {
+						if (previous != null && previous.dispose()) {
+							fillCanvas(canvas, animation.backgroundArgb(), previous.x(), previous.y(),
+									previous.width(), previous.height());
+						}
+
+						WebpAnimation.Frame frameInfo = animation.frames().get(i);
+						BufferedImage patch = reader.read(i);
+						if (patch.getWidth() != frameInfo.width() || patch.getHeight() != frameInfo.height()) {
+							throw new IOException("WebP animation frame dimensions do not match its frame header");
+						}
+						Graphics2D graphics = canvas.createGraphics();
+						graphics.setComposite(frameInfo.blend() ? AlphaComposite.SrcOver : AlphaComposite.Src);
+						graphics.drawImage(patch, frameInfo.x(), frameInfo.y(), null);
+						graphics.dispose();
+
+						images[i] = toNativeImage(downscale(canvas));
+						delaysMs[i] = frameInfo.delayMs() <= 0 ? DEFAULT_FRAME_DELAY_MS : frameInfo.delayMs();
+						previous = frameInfo;
+					}
+					return new Frames(images, delaysMs);
+				} catch (Exception e) {
+					closeImages(images);
+					throw e;
+				}
+			} finally {
+				reader.dispose();
+			}
+		} catch (Exception e) {
+			WynnBridgeClient.LOGGER.debug("Animated WebP decode failed: {}", e.toString());
+			return null;
+		}
+	}
+
+	private static void fillCanvas(BufferedImage canvas, int argb, int x, int y, int width, int height) {
+		Graphics2D graphics = canvas.createGraphics();
+		graphics.setComposite(AlphaComposite.Src);
+		graphics.setColor(new Color(argb, true));
+		graphics.fillRect(x, y, width, height);
+		graphics.dispose();
+	}
+
+	private static void closeImages(NativeImage[] images) {
+		for (NativeImage image : images) {
+			if (image != null) {
+				try {
+					image.close();
+				} catch (RuntimeException ignored) {
+					// already released
+				}
+			}
+		}
 	}
 
 	private static boolean isGif(byte[] data) {
@@ -406,7 +498,7 @@ public final class ImagePreviewManager {
 			ImageReader reader = readers.next();
 			try {
 				reader.setInput(input, false, false);
-				int frameCount = Math.min(reader.getNumImages(true), MAX_GIF_FRAMES);
+				int frameCount = Math.min(reader.getNumImages(true), MAX_ANIMATION_FRAMES);
 				if (frameCount <= 1) {
 					return null;
 				}

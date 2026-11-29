@@ -178,7 +178,8 @@ public final class ChatBridgeHooks {
 			String author, String content, List<BridgeProtocol.Attachment> attachments,
 			List<BridgeProtocol.Embed> embeds) {
 		Set<String> seenUrls = new HashSet<>();
-		MutableText body = linkify(content, messageColor, previews, seenUrls);
+		String displayContent = suppressKlipySourceLinks(content, attachments, embeds);
+		MutableText body = linkify(displayContent, messageColor, previews, seenUrls);
 		for (BridgeProtocol.Embed embed : embeds) {
 			appendPart(body, embedText(embed, messageColor, previews, seenUrls));
 		}
@@ -248,6 +249,35 @@ public final class ChatBridgeHooks {
 
 	private static final Pattern LINK_PATTERN = Pattern.compile(
 			"\\[sticker: (?<sname>[^\\]]{1,64})\\] (?<surl>https?://\\S+)|(?<url>https?://\\S+)");
+	private static final Pattern KLIPY_PAGE_LINK_PATTERN = Pattern.compile(
+			"https?://(?:www\\.)?klipy\\.com/sites/[^\\s<>]+", Pattern.CASE_INSENSITIVE);
+
+	private static String suppressKlipySourceLinks(String content,
+			List<BridgeProtocol.Attachment> attachments, List<BridgeProtocol.Embed> embeds) {
+		if (content == null || content.isEmpty()) {
+			return content;
+		}
+		boolean hasKlipyImage = attachments.stream().anyMatch(attachment -> ImageLinks.isKlipyImage(attachment.url()));
+		if (!hasKlipyImage) {
+			hasKlipyImage = embeds.stream().anyMatch(embed ->
+					ImageLinks.isKlipyImage(embed.imageUrl()) || ImageLinks.isKlipyImage(embed.thumbnailUrl()));
+		}
+		if (!hasKlipyImage) {
+			return content;
+		}
+
+		Matcher matcher = KLIPY_PAGE_LINK_PATTERN.matcher(content);
+		StringBuffer cleaned = new StringBuffer();
+		while (matcher.find()) {
+			if (ImageLinks.isKlipyPage(matcher.group())) {
+				matcher.appendReplacement(cleaned, "");
+			} else {
+				matcher.appendReplacement(cleaned, Matcher.quoteReplacement(matcher.group()));
+			}
+		}
+		matcher.appendTail(cleaned);
+		return cleaned.toString().replaceAll("[ \\t]{2,}", " ").trim();
+	}
 
 	/** Clickable http(s) URLs, plus image/GIF labels with the hover-preview marker. */
 	private static MutableText linkify(String content, int color, boolean previews, Set<String> seenUrls) {

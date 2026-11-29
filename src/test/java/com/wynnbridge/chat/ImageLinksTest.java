@@ -17,7 +17,18 @@ class ImageLinksTest {
 		assertTrue(ImageLinks.isPreviewable("https://media.tenor.com/abc.gif"));
 		assertTrue(ImageLinks.isPreviewable("https://media1.giphy.com/media/abc/ghi.png"));
 		assertTrue(ImageLinks.isPreviewable("https://static.klipy.com/abc.gif"));
+		assertTrue(ImageLinks.isPreviewable("https://static.klipy.com/ii/hash/0e/fc/anim.webp"));
+		assertTrue(ImageLinks.isPreviewable("https://cdn.discordapp.com/attachments/1/2/anim.gif?ex=abc&is=def&hm=ghi"));
 		assertTrue(ImageLinks.isPreviewable("https://cdn.wynncraft.com/abc.jpg"));
+	}
+
+	@Test
+	void identifiesKlipyMediaAndItsSourcePage() {
+		assertTrue(ImageLinks.isKlipyImage(
+				"https://static.klipy.com/ii/2f34308bfc69e8c858753b83566e3ab4/0e/fc/8qRHrBtSS047A.webp"));
+		assertTrue(ImageLinks.isKlipyPage("https://klipy.com/sites/boing-cat"));
+		assertFalse(ImageLinks.isPreviewable("https://klipy.com/sites/boing-cat"));
+		assertFalse(ImageLinks.isKlipyImage("https://static.klipy.com/abc.txt"));
 	}
 
 	@Test

@@ -30,7 +30,7 @@ public final class ImageLinks {
 	private ImageLinks() {
 	}
 
-	/** True for a direct HTTPS PNG/JPEG/GIF/BMP link on a trusted CDN. */
+	/** True for a direct HTTPS PNG/JPEG/GIF/WebP/BMP link on a trusted CDN. */
 	public static boolean isPreviewable(String url) {
 		URI uri = parse(url);
 		if (uri == null || !"https".equalsIgnoreCase(uri.getScheme())) {
@@ -49,6 +49,27 @@ public final class ImageLinks {
 	public static boolean isGif(String url) {
 		URI uri = parse(url);
 		return uri != null && isImagePath(uri.getPath()) && lower(uri.getPath()).endsWith(".gif");
+	}
+
+	/** True for a direct image URL on Klipy's static media CDN. */
+	public static boolean isKlipyImage(String url) {
+		URI uri = parse(url);
+		if (uri == null || !isPreviewable(url) || uri.getHost() == null) {
+			return false;
+		}
+		String host = lower(uri.getHost());
+		return host.matches("static\\d*\\.klipy\\.com");
+	}
+
+	/** True for a Klipy page URL that may accompany a direct CDN image. */
+	public static boolean isKlipyPage(String url) {
+		URI uri = parse(url);
+		if (uri == null || uri.getHost() == null || uri.getPath() == null) {
+			return false;
+		}
+		String host = lower(uri.getHost());
+		return (host.equals("klipy.com") || host.equals("www.klipy.com"))
+				&& uri.getPath().startsWith("/sites/");
 	}
 
 	/** The in-chat label for a previewable URL. */
