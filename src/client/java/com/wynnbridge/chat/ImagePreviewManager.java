@@ -278,8 +278,8 @@ public final class ImagePreviewManager {
 		try {
 			NativeImage image = NativeImage.read(data);
 			return new Frames(new NativeImage[]{scale(image)}, new int[]{0});
-		} catch (RuntimeException ignored) {
-			// STB could not read it; ImageIO may still cope below.
+		} catch (IOException | RuntimeException ignored) {
+			// NativeImage's byte[] reader is PNG-only; ImageIO handles JPEG/GIF/etc.
 		}
 
 		BufferedImage frame = decodeWithImageIo(data);
