@@ -101,14 +101,11 @@ public final class BridgeCommands {
 								feedback(source, "no bridge link in the clipboard");
 								return 0;
 							}
-							if (socket.applyLink(link)) {
-								feedback(source, "bridge link applied");
-								feedback(source, "connecting to the bridge");
-								return 1;
-							}
-							feedback(source, "invalid bridge link");
-							return 0;
-						}))
+							return applyBridgeLink(socket, source, link);
+						})
+						.then(ClientCommandManager.argument("link", StringArgumentType.greedyString())
+								.executes(context -> applyBridgeLink(socket, context.getSource(),
+										StringArgumentType.getString(context, "link")))))
 				.then(ClientCommandManager.literal("config")
 						.executes(context -> {
 							WynnBridgeClient.client().execute(() -> WynnBridgeClient.client()
@@ -434,6 +431,16 @@ public final class BridgeCommands {
 		return true;
 	}
 
+	private static int applyBridgeLink(BridgeSocket socket, FabricClientCommandSource source, String link) {
+		if (socket.applyLink(link)) {
+			feedback(source, "bridge link applied");
+			feedback(source, "connecting to the bridge");
+			return 1;
+		}
+		feedback(source, "invalid bridge link");
+		return 0;
+	}
+
 	/** Reads the link from the clipboard so the token never enters command history. */
 	private static String clipboardLink() {
 		String clipboard = WynnBridgeClient.client().keyboard.getClipboard();
@@ -453,6 +460,7 @@ public final class BridgeCommands {
 		feedback(source, "/mail clear sent <all|n|x-y> - delete sent mail");
 		feedback(source, "");
 		feedback(source, "Bridge");
+		feedback(source, "/bridge join [link] - apply a bridge link (uses clipboard when omitted)");
 		feedback(source, "/bridge config - set Discord chat visibility and chat colours");
 		feedback(source, "/bridge reconnect - reconnect to the bridge");
 		feedback(source, "/bridge reload - reload config/wynnbridge.json");
