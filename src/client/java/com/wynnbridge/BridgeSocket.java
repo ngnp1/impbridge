@@ -338,6 +338,17 @@ public final class BridgeSocket {
 		send(payload);
 	}
 
+	/** Sends a cleaned, formatted {@code Name shouts: ...} line for bot-authored relay. */
+	public void sendShout(String content) {
+		if (!authenticated) {
+			return;
+		}
+		JsonObject payload = new JsonObject();
+		payload.addProperty("op", "shout");
+		payload.addProperty("content", content);
+		send(payload);
+	}
+
 	public void sendMail(String recipient, String title, String content) {
 		if (!authenticated) {
 			ChatBridgeHooks.showSystem("Not connected to the bridge");

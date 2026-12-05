@@ -68,7 +68,11 @@ public final class ChatBridgeHooks {
 			if (font instanceof StyleSpriteSource.Font) {
 				chatFont = font;
 			}
-			socket.sendChat(cleaned);
+			if (shout) {
+				socket.sendShout(cleaned);
+			} else {
+				socket.sendChat(cleaned);
+			}
 		}
 	}
 

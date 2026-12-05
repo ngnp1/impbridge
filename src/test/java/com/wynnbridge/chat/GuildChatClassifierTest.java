@@ -26,6 +26,7 @@ class GuildChatClassifierTest {
 		String plainLine = "Wenweia shouts: hello there";
 
 		assertTrue(GuildChatClassifier.isShout(shout));
+		assertEquals("Wenweia shouts: hello there", GuildChatClassifier.stripGlyphs(shout));
 		assertFalse(GuildChatClassifier.isShout(guildLine));
 		assertFalse(GuildChatClassifier.isShout(plainLine));
 	}
