@@ -20,6 +20,17 @@ class GuildChatClassifierTest {
 	}
 
 	@Test
+	void recognizesShoutFramesAndRejectsLookalikes() {
+		String shout = FRAME + "\uE015" + "Wenweia shouts: hello there";
+		String guildLine = FRAME + ICON + " " + BADGE + " " + "Alice: shouts: hello there";
+		String plainLine = "Wenweia shouts: hello there";
+
+		assertTrue(GuildChatClassifier.isShout(shout));
+		assertFalse(GuildChatClassifier.isShout(guildLine));
+		assertFalse(GuildChatClassifier.isShout(plainLine));
+	}
+
+	@Test
 	void rejectsPartyAndWhisperLines() {
 		String party = FRAME + ICON + " Alice: hello";
 		String whisper = FRAME + ICON + " " + BADGE + " Alice " + WHISPER_ARROW + " Bob: hello";
