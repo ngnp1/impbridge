@@ -344,7 +344,8 @@ public final class BridgeSocket {
 			return;
 		}
 		JsonObject payload = new JsonObject();
-		payload.addProperty("op", "shout");
+		payload.addProperty("op", "chat");
+		payload.addProperty("type", "shout");
 		payload.addProperty("content", content);
 		send(payload);
 	}
