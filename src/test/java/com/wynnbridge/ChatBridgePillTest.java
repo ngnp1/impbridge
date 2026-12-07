@@ -6,6 +6,12 @@ import org.junit.jupiter.api.Test;
 
 class ChatBridgePillTest {
 	@Test
+	void buildsTheEdenStyleNativeShieldPrefix() {
+		assertArrayEquals(new int[] {0xCFFFC, 0xE006, 0xCFFFF, 0xE002, 0xCFFFE},
+				ChatBridgeHooks.prefixShieldGlyphs().codePoints().toArray());
+	}
+
+	@Test
 	void buildsPillFontGlyphsForTheThreeChatBadges() {
 		assertGlyphs("BRIDGE", 0xE060, 0xCFFFF, 0xE031, 0xCFFFF, 0xE041, 0xCFFFF,
 				0xE038, 0xCFFFF, 0xE033, 0xCFFFF, 0xE036, 0xCFFFF, 0xE034, 0xCFFFF, 0xE062);
