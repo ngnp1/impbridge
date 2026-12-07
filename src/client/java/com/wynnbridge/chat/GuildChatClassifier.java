@@ -6,23 +6,11 @@ import java.util.regex.Pattern;
 /** Classifies and normalizes Wynncraft chat lines without depending on game client state. */
 public final class GuildChatClassifier {
 	private static final int CHAT_FRAME = 0xCFFFC;
-	private static final Pattern SHOUT_LINE = Pattern.compile(
-			"^[^:]{1,48}\\s+shouts:\\s+\\S", Pattern.CASE_INSENSITIVE);
+
 
 	private GuildChatClassifier() {
 	}
 
-	/**
-	 * Wynncraft shouts have a distinct animated frame and render as
-	 * {@code Name shouts: message}. Check both so ordinary chat mentioning
-	 * "shouts" is not accidentally sent to the bridge.
-	 */
-	public static boolean isShout(String raw) {
-		if (raw.isEmpty() || raw.codePointAt(0) != CHAT_FRAME) {
-			return false;
-		}
-		return SHOUT_LINE.matcher(stripGlyphs(raw)).find();
-	}
 
 	/**
 	 * Guild chat and party chat share a leading frame glyph, so check the following

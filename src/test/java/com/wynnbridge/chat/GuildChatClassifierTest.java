@@ -19,17 +19,6 @@ class GuildChatClassifierTest {
 		assertTrue(GuildChatClassifier.isGuildChat(raw));
 	}
 
-	@Test
-	void recognizesShoutFramesAndRejectsLookalikes() {
-		String shout = FRAME + "\uE015" + "Wenweia shouts: hello there";
-		String guildLine = FRAME + ICON + " " + BADGE + " " + "Alice: shouts: hello there";
-		String plainLine = "Wenweia shouts: hello there";
-
-		assertTrue(GuildChatClassifier.isShout(shout));
-		assertEquals("Wenweia shouts: hello there", GuildChatClassifier.stripGlyphs(shout));
-		assertFalse(GuildChatClassifier.isShout(guildLine));
-		assertFalse(GuildChatClassifier.isShout(plainLine));
-	}
 
 	@Test
 	void rejectsPartyAndWhisperLines() {

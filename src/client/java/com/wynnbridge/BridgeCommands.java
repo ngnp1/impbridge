@@ -460,7 +460,7 @@ public final class BridgeCommands {
 		feedback(source, "/mail clear sent <all|n|x-y> - delete sent mail");
 		feedback(source, "");
 		feedback(source, "Bridge");
-		feedback(source, "/bridge join [link] - apply a bridge link (uses clipboard when omitted)");
+		feedback(source, "/bridge join [link] - apply a guild bridge link (uses clipboard when omitted)");
 		feedback(source, "/bridge config - set Discord chat visibility and chat colours");
 		feedback(source, "/bridge reconnect - reconnect to the bridge");
 		feedback(source, "/bridge reload - reload config/wynnbridge.json");

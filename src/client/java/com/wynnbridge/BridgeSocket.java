@@ -123,40 +123,41 @@ public final class BridgeSocket {
 		} catch (IllegalArgumentException e) {
 			return false;
 		}
-
-		String scheme = uri.getScheme();
-		if (scheme == null || !(scheme.equals("ws") || scheme.equals("wss")) || uri.getRawAuthority() == null) {
+		if (!isValidJoinLink(uri)) {
 			return false;
 		}
 
-		String token = null;
-		String fragment = uri.getRawFragment();
-		if (fragment != null && !fragment.isBlank()) {
-			token = decode(fragment);
-		}
-		String query = uri.getRawQuery();
-		if (token == null && query != null) {
-			for (String part : query.split("&")) {
-				if (part.startsWith("token=")) {
-					token = decode(part.substring("token=".length()));
-					break;
-				}
-			}
-		}
-		if (token != null && token.startsWith("token=")) {
+		String token = decode(uri.getRawFragment());
+		if (token.startsWith("token=")) {
 			token = token.substring("token=".length());
 		}
-
-		String path = uri.getRawPath();
-		config.url = scheme + "://" + uri.getRawAuthority()
-				+ (path == null || path.isEmpty() ? "/ws" : path);
-		if (token != null && !token.isBlank()) {
-			config.token = token;
-		}
+		config.url = "wss://bridge.witchcatvivy.com/ws";
+		config.token = token;
 		config.save();
 		warnedMissingToken = false;
 		reconnect();
 		return true;
+	}
+
+	static boolean isValidJoinLink(URI uri) {
+		if (!"wss".equalsIgnoreCase(uri.getScheme())
+				|| uri.getHost() == null
+				|| !"bridge.witchcatvivy.com".equalsIgnoreCase(uri.getHost())
+				|| (uri.getPort() != -1 && uri.getPort() != 443)
+				|| uri.getUserInfo() != null
+				|| uri.getRawQuery() != null
+				|| (uri.getRawPath() != null && !uri.getRawPath().isEmpty() && !"/ws".equals(uri.getRawPath()))) {
+			return false;
+		}
+		String fragment = uri.getRawFragment();
+		if (fragment == null || fragment.isBlank()) {
+			return false;
+		}
+		String token = decode(fragment);
+		if (token.startsWith("token=")) {
+			token = token.substring("token=".length());
+		}
+		return !token.isBlank();
 	}
 
 	private static String decode(String value) {
@@ -338,17 +339,6 @@ public final class BridgeSocket {
 		send(payload);
 	}
 
-	/** Sends a cleaned, formatted {@code Name shouts: ...} line for bot-authored relay. */
-	public void sendShout(String content) {
-		if (!authenticated) {
-			return;
-		}
-		JsonObject payload = new JsonObject();
-		payload.addProperty("op", "chat");
-		payload.addProperty("type", "shout");
-		payload.addProperty("content", content);
-		send(payload);
-	}
 
 	public void sendMail(String recipient, String title, String content) {
 		if (!authenticated) {

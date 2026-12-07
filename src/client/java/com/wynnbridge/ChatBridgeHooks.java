@@ -56,9 +56,8 @@ public final class ChatBridgeHooks {
 		String cleaned = GuildChatClassifier.stripGlyphs(raw);
 		boolean guildChat = GuildChatClassifier.isGuildChat(raw);
 		boolean guildSystem = !guildChat && GuildChatClassifier.isGuildSystem(raw);
-		boolean shout = !guildChat && !guildSystem && GuildChatClassifier.isShout(raw);
 		boolean shouldForward = !cleaned.isEmpty()
-				&& (shout || guildSystem || (guildChat && config.pattern().matcher(cleaned).find()));
+				&& (guildSystem || (guildChat && config.pattern().matcher(cleaned).find()));
 
 		if (config.debugChat) {
 			WynnBridgeClient.LOGGER.info("chat: [{}] {} {}", shouldForward ? "fwd" : "skip", GuildChatClassifier.hexPrefix(raw), cleaned);
@@ -68,11 +67,7 @@ public final class ChatBridgeHooks {
 			if (font instanceof StyleSpriteSource.Font) {
 				chatFont = font;
 			}
-			if (shout) {
-				socket.sendShout(cleaned);
-			} else {
-				socket.sendChat(cleaned);
-			}
+			socket.sendChat(cleaned);
 		}
 	}
 
