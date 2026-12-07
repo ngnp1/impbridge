@@ -9,7 +9,7 @@ import java.util.List;
 
 /** Small, defensive decoder for inbound bridge frames. */
 final class BridgeProtocol {
-	static final int MAX_FRAME_CHARS = 1_048_576;
+	static final int MAX_FRAME_CHARS = 65_536;
 
 	record Frame(String operation, JsonObject payload) {
 	}

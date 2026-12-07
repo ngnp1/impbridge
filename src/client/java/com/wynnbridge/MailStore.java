@@ -6,7 +6,7 @@ import com.google.gson.reflect.TypeToken;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.Reader;
-import java.io.Writer;
+
 import java.lang.reflect.Type;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -193,10 +193,7 @@ public final class MailStore {
 
 	private void save(Path file, Object data) {
 		try {
-			Files.createDirectories(file.getParent());
-			try (Writer writer = Files.newBufferedWriter(file)) {
-				GSON.toJson(data, writer);
-			}
+			JsonFiles.write(file, GSON, data);
 		} catch (Exception e) {
 			WynnBridgeClient.LOGGER.warn("Could not write {}", file, e);
 		}

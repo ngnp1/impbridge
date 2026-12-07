@@ -6,13 +6,9 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.io.Reader;
-import java.io.Writer;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFileAttributeView;
-import java.nio.file.attribute.PosixFilePermission;
-import java.nio.file.attribute.PosixFilePermissions;
-import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -24,7 +20,7 @@ public final class BridgeConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
 	/** WebSocket endpoint of the bot's bridge server. */
-	public String url = "ws://127.0.0.1:8765/ws";
+	public String url = BridgeEndpoint.URL;
 
 	/** Token from /bridge_link in Discord. */
 	public String token = "";
@@ -76,6 +72,10 @@ public final class BridgeConfig {
 			}
 		}
 
+		if (!isAllowedEndpoint(loaded.url)) {
+			WynnBridgeClient.LOGGER.warn("Ignoring an unsupported bridge endpoint in config");
+			loaded.url = BridgeEndpoint.URL;
+		}
 		loaded.save();
 		return loaded;
 	}
@@ -104,7 +104,12 @@ public final class BridgeConfig {
 		}
 
 		if (parsed.url != null) {
-			url = parsed.url;
+			if (isAllowedEndpoint(parsed.url)) {
+				url = parsed.url;
+			} else {
+				WynnBridgeClient.LOGGER.warn("Ignoring an unsupported bridge endpoint in config");
+				url = BridgeEndpoint.URL;
+			}
 		}
 		if (parsed.token != null) {
 			token = parsed.token;
@@ -206,26 +211,17 @@ public final class BridgeConfig {
 
 	public void save() {
 		try {
-			Files.createDirectories(path().getParent());
-			try (Writer writer = Files.newBufferedWriter(path())) {
-				GSON.toJson(this, writer);
-			}
-			restrictPermissions(path());
+			JsonFiles.write(path(), GSON, this);
 		} catch (IOException e) {
 			WynnBridgeClient.LOGGER.warn("Could not write {}", path(), e);
 		}
 	}
 
-	/** The config holds the bridge token, so keep it readable only by this user where supported. */
-	private static void restrictPermissions(Path file) {
+	private static boolean isAllowedEndpoint(String value) {
 		try {
-			if (Files.getFileAttributeView(file, PosixFileAttributeView.class) == null) {
-				return;
-			}
-			Set<PosixFilePermission> ownerOnly = PosixFilePermissions.fromString("rw-------");
-			Files.setPosixFilePermissions(file, ownerOnly);
-		} catch (IOException | UnsupportedOperationException | SecurityException e) {
-			WynnBridgeClient.LOGGER.debug("Could not restrict permissions on {}", file, e);
+			return BridgeEndpoint.isConfigured(URI.create(value));
+		} catch (IllegalArgumentException | NullPointerException e) {
+			return false;
 		}
 	}
 

@@ -7,17 +7,16 @@ import com.google.gson.JsonObject;
 import com.wynnbridge.chat.DiscordText;
 
 import java.net.URI;
-import java.net.URLDecoder;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -30,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 public final class BridgeSocket {
 	private static final Gson GSON = new Gson();
 	private static final long MAX_BACKOFF_MS = 30_000L;
+	private static final int MAX_PENDING_MESSAGES = 256;
 
 	/**
 	 * Pending mails arrive in a burst right after {@code auth_ok}, so the unread
@@ -52,8 +52,10 @@ public final class BridgeSocket {
 
 	private final BridgeConfig config;
 	private final MailStore mailStore;
-	private final HttpClient http = HttpClient.newHttpClient();
-	private final BlockingQueue<String> outbox = new LinkedBlockingQueue<>();
+	private final HttpClient http = HttpClient.newBuilder()
+			.connectTimeout(Duration.ofSeconds(10))
+			.build();
+	private final BlockingQueue<String> outbox = new ArrayBlockingQueue<>(MAX_PENDING_MESSAGES);
 
 	private volatile WebSocket webSocket;
 	private volatile boolean authenticated;
@@ -71,6 +73,7 @@ public final class BridgeSocket {
 	private volatile boolean loginUpdateShown;
 	private volatile long loginUpdateDueAt;
 	private volatile int loginUpdateGeneration;
+	private volatile long connectionGeneration;
 
 	public BridgeSocket(BridgeConfig config, MailStore mailStore) {
 		this.config = config;
@@ -78,6 +81,17 @@ public final class BridgeSocket {
 	}
 
 	public void connect(String player) {
+		if (!Objects.equals(this.playerName, player)) {
+			this.connectionGeneration++;
+			this.connecting = false;
+			this.authenticated = false;
+			outbox.clear();
+			WebSocket stale = this.webSocket;
+			this.webSocket = null;
+			if (stale != null) {
+				stale.sendClose(WebSocket.NORMAL_CLOSURE, "player changed");
+			}
+		}
 		this.playerName = player;
 		this.backoffMs = 1_000L;
 		this.nextAttemptAt = 0L;
@@ -89,6 +103,9 @@ public final class BridgeSocket {
 	public void disconnect() {
 		this.playerName = null;
 		this.authenticated = false;
+		outbox.clear();
+		this.connectionGeneration++;
+		this.connecting = false;
 		// Ignore an update result that lands after leaving the world; the next
 		// login starts a fresh check of its own.
 		loginUpdateGeneration++;
@@ -101,6 +118,9 @@ public final class BridgeSocket {
 
 	public void reconnect() {
 		this.authenticated = false;
+		outbox.clear();
+		this.connectionGeneration++;
+		this.connecting = false;
 		WebSocket ws = this.webSocket;
 		this.webSocket = null;
 		if (ws != null) {
@@ -123,49 +143,17 @@ public final class BridgeSocket {
 		} catch (IllegalArgumentException e) {
 			return false;
 		}
-		if (!isValidJoinLink(uri)) {
+		String token = BridgeEndpoint.tokenFromJoinLink(uri);
+		if (token == null) {
 			return false;
 		}
 
-		String token = decode(uri.getRawFragment());
-		if (token.startsWith("token=")) {
-			token = token.substring("token=".length());
-		}
-		config.url = "wss://bridge.witchcatvivy.com/ws";
+		config.url = BridgeEndpoint.URL;
 		config.token = token;
 		config.save();
 		warnedMissingToken = false;
 		reconnect();
 		return true;
-	}
-
-	static boolean isValidJoinLink(URI uri) {
-		if (!"wss".equalsIgnoreCase(uri.getScheme())
-				|| uri.getHost() == null
-				|| !"bridge.witchcatvivy.com".equalsIgnoreCase(uri.getHost())
-				|| (uri.getPort() != -1 && uri.getPort() != 443)
-				|| uri.getUserInfo() != null
-				|| uri.getRawQuery() != null
-				|| (uri.getRawPath() != null && !uri.getRawPath().isEmpty() && !"/ws".equals(uri.getRawPath()))) {
-			return false;
-		}
-		String fragment = uri.getRawFragment();
-		if (fragment == null || fragment.isBlank()) {
-			return false;
-		}
-		String token = decode(fragment);
-		if (token.startsWith("token=")) {
-			token = token.substring("token=".length());
-		}
-		return !token.isBlank();
-	}
-
-	private static String decode(String value) {
-		try {
-			return URLDecoder.decode(value, StandardCharsets.UTF_8);
-		} catch (IllegalArgumentException e) {
-			return value;
-		}
 	}
 
 	/** Called every client tick so reconnects and retries happen on the main thread. */
@@ -272,12 +260,27 @@ public final class BridgeSocket {
 			scheduleRetry();
 			return;
 		}
+		if (!BridgeEndpoint.isConfigured(uri)) {
+			WynnBridgeClient.LOGGER.warn("Refusing an unsupported bridge endpoint");
+			scheduleRetry();
+			return;
+		}
+		if (connecting || webSocket != null) {
+			return;
+		}
 
+		long attempt = ++connectionGeneration;
 		connecting = true;
 		http.newWebSocketBuilder()
 				.connectTimeout(Duration.ofSeconds(10))
 				.buildAsync(uri, new Listener())
 				.whenComplete((ws, error) -> {
+					if (attempt != connectionGeneration || playerName == null) {
+						if (ws != null) {
+							ws.sendClose(WebSocket.NORMAL_CLOSURE, "stale connection");
+						}
+						return;
+					}
 					connecting = false;
 					if (error != null) {
 						WynnBridgeClient.LOGGER.warn("Bridge connection failed ({})", failureName(error));
@@ -310,7 +313,6 @@ public final class BridgeSocket {
 						continue;
 					}
 					if (webSocket != ws) {
-						outbox.offer(message);
 						return;
 					}
 					ws.sendText(message, true).join();
@@ -326,7 +328,9 @@ public final class BridgeSocket {
 	}
 
 	public void send(JsonObject payload) {
-		outbox.offer(GSON.toJson(payload));
+		if (!outbox.offer(GSON.toJson(payload))) {
+			WynnBridgeClient.LOGGER.warn("Bridge send queue is full; dropping an outgoing message");
+		}
 	}
 
 	public void sendChat(String content) {
@@ -438,6 +442,7 @@ public final class BridgeSocket {
 					WebSocket ws = webSocket;
 					webSocket = null;
 					authenticated = false;
+					outbox.clear();
 					if (ws != null) {
 						ws.sendClose(WebSocket.NORMAL_CLOSURE, "auth failed");
 					}

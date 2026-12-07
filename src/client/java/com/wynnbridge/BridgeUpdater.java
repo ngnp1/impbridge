@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -16,7 +17,10 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -28,12 +32,14 @@ import java.util.function.Consumer;
  * one. The jar cannot be swapped under a running JVM, so the new version only
  * loads after Minecraft is restarted.
  *
- * <p>No signature check is done: the release is trusted because it comes from
- * this repository over HTTPS.
+ * <p>Downloads are restricted to this project's GitHub release assets, bounded
+ * in size, and checked against the SHA-256 digest returned by the GitHub API.
  */
 public final class BridgeUpdater {
 	private static final String LATEST_RELEASE =
-			"https://api.github.com/repos/ngnp1/wynnbridge/releases/latest";
+			"https://api.github.com/repos/ngnp1/impbridge/releases/latest";
+	private static final long MAX_JAR_BYTES = 64L * 1024 * 1024;
+	private static final String ASSET_PATH_PREFIX = "/ngnp1/impbridge/releases/download/";
 	private static final Gson GSON = new Gson();
 	private static final AtomicBoolean running = new AtomicBoolean();
 
@@ -90,11 +96,8 @@ public final class BridgeUpdater {
 	private static String updateStatus(HttpClient http) throws IOException, InterruptedException {
 		String current = currentVersion();
 		JsonObject release = latestRelease(http);
-		String latest = text(release, "tag_name");
-		if (latest.startsWith("v")) {
-			latest = latest.substring(1);
-		}
-		if (latest.isEmpty()) {
+		String latest = releaseVersion(release);
+		if (latest == null) {
 			return "could not read the newest release";
 		}
 		if (compareVersions(latest, current) <= 0) {
@@ -112,11 +115,8 @@ public final class BridgeUpdater {
 
 			String current = currentVersion();
 			JsonObject release = latestRelease(http);
-			String latest = text(release, "tag_name");
-			if (latest.startsWith("v")) {
-				latest = latest.substring(1);
-			}
-			if (latest.isEmpty()) {
+			String latest = releaseVersion(release);
+			if (latest == null) {
 				ChatBridgeHooks.showSystem("could not read the newest release");
 				return;
 			}
@@ -125,9 +125,9 @@ public final class BridgeUpdater {
 				return;
 			}
 
-			String url = jarAssetUrl(release);
-			if (url == null) {
-				ChatBridgeHooks.showSystem("release " + latest + " has no jar attached");
+			JarAsset asset = jarAsset(release, latest);
+			if (asset == null) {
+				ChatBridgeHooks.showSystem("release " + latest + " has no valid jar attached");
 				return;
 			}
 
@@ -138,7 +138,10 @@ public final class BridgeUpdater {
 			}
 
 			ChatBridgeHooks.showSystem("downloading " + latest + "...");
-			byte[] jar = download(http, url, current);
+			byte[] jar = download(http, asset.url(), current);
+			if (!matchesSha256(jar, asset.sha256())) {
+				throw new IOException("download digest did not match the release metadata");
+			}
 			Path target = mods.resolve("imperial-client-" + latest + ".jar");
 			install(mods, target, jar);
 
@@ -177,25 +180,47 @@ public final class BridgeUpdater {
 		return release;
 	}
 
-	/** First jar asset of the release. */
-	private static String jarAssetUrl(JsonObject release) {
+	private record JarAsset(String url, String sha256) {
+	}
+
+	/** Finds the exact versioned jar asset and verifies its declared download origin. */
+	private static JarAsset jarAsset(JsonObject release, String version) {
 		if (!release.has("assets") || !release.get("assets").isJsonArray()) {
 			return null;
 		}
 		JsonArray assets = release.getAsJsonArray("assets");
+		String expectedName = "imperial-client-" + version + ".jar";
 		for (JsonElement element : assets) {
 			if (!element.isJsonObject()) {
 				continue;
 			}
 			JsonObject asset = element.getAsJsonObject();
-			if (text(asset, "name").endsWith(".jar")) {
-				String url = text(asset, "browser_download_url");
-				if (!url.isEmpty()) {
-					return url;
-				}
+			String url = text(asset, "browser_download_url");
+			String digest = text(asset, "digest");
+			if (expectedName.equals(text(asset, "name")) && isTrustedAssetUrl(url, version)
+					&& isSha256Digest(digest)) {
+				return new JarAsset(url, digest);
 			}
 		}
 		return null;
+	}
+
+	static boolean isTrustedAssetUrl(String value, String version) {
+		try {
+			URI uri = URI.create(value);
+			String expectedSuffix = "/v" + version + "/imperial-client-" + version + ".jar";
+			return "https".equalsIgnoreCase(uri.getScheme())
+					&& "github.com".equalsIgnoreCase(uri.getHost())
+					&& (uri.getPort() == -1 || uri.getPort() == 443)
+					&& uri.getUserInfo() == null
+					&& uri.getRawQuery() == null
+					&& uri.getRawFragment() == null
+					&& uri.getRawPath() != null
+					&& uri.getRawPath().startsWith(ASSET_PATH_PREFIX)
+					&& uri.getRawPath().endsWith(expectedSuffix);
+		} catch (IllegalArgumentException e) {
+			return false;
+		}
 	}
 
 	private static byte[] download(HttpClient http, String url, String version)
@@ -206,15 +231,47 @@ public final class BridgeUpdater {
 				.GET()
 				.build();
 
-		HttpResponse<byte[]> response = http.send(request, HttpResponse.BodyHandlers.ofByteArray());
-		if (response.statusCode() != 200) {
-			throw new IOException("download returned HTTP " + response.statusCode());
+		HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+		try (InputStream body = response.body()) {
+			if (response.statusCode() != 200) {
+				throw new IOException("download returned HTTP " + response.statusCode());
+			}
+			long contentLength = response.headers().firstValueAsLong("Content-Length").orElse(-1L);
+			if (contentLength > MAX_JAR_BYTES) {
+				throw new IOException("download exceeds the maximum jar size");
+			}
+			byte[] bytes = body.readNBytes((int) MAX_JAR_BYTES + 1);
+			if (bytes.length > MAX_JAR_BYTES) {
+				throw new IOException("download exceeds the maximum jar size");
+			}
+			if (!isZip(bytes)) {
+				throw new IOException("download is not a jar");
+			}
+			return bytes;
 		}
-		byte[] body = response.body();
-		if (!isZip(body)) {
-			throw new IOException("download is not a jar");
+	}
+
+	private static boolean isSha256Digest(String digest) {
+		return digest != null && digest.matches("sha256:[0-9a-fA-F]{64}");
+	}
+
+	static boolean matchesSha256(byte[] data, String digest) {
+		if (!isSha256Digest(digest)) {
+			return false;
 		}
-		return body;
+		try {
+			byte[] expected = HexFormat.of().parseHex(digest.substring("sha256:".length()));
+			byte[] actual = MessageDigest.getInstance("SHA-256").digest(data);
+			return MessageDigest.isEqual(expected, actual);
+		} catch (NoSuchAlgorithmException e) {
+			throw new IllegalStateException("SHA-256 is unavailable", e);
+		}
+	}
+
+	private static String releaseVersion(JsonObject release) {
+		String tag = text(release, "tag_name");
+		String version = tag.startsWith("v") ? tag.substring(1) : tag;
+		return version.matches("[0-9]+(?:\\.[0-9]+){1,3}") ? version : null;
 	}
 
 	private static boolean isZip(byte[] body) {
