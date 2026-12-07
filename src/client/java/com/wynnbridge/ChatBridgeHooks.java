@@ -81,33 +81,30 @@ public final class ChatBridgeHooks {
 	/** Colour used for the mod's own notices, drawn on the SYSTEM badge. */
 	private static final int SYSTEM_COLOR = 0x50FA7B;
 
-	/** Bitmap fonts shipped in resources: the Discord icon and the BRIDGE badge. */
+	/** Shipped icon fonts; badge labels use Wynncraft's native pill glyph font. */
 	private static final StyleSpriteSource ICON_FONT =
 			new StyleSpriteSource.Font(Identifier.of("wynnbridge", "icon"));
 
-	private static final StyleSpriteSource BADGE_FONT =
-			new StyleSpriteSource.Font(Identifier.of("wynnbridge", "badge"));
+	private static final StyleSpriteSource PILL_FONT =
+			new StyleSpriteSource.Font(Identifier.of("minecraft", "banner/pill"));
 
-	/** The same arrow and badge, drawn in the mail colour. */
+	/** The same arrow, drawn in the mail colour. */
 	private static final StyleSpriteSource MAIL_ICON_FONT =
 			new StyleSpriteSource.Font(Identifier.of("wynnbridge", "mail_icon"));
-
-	private static final StyleSpriteSource MAIL_BADGE_FONT =
-			new StyleSpriteSource.Font(Identifier.of("wynnbridge", "mail_badge"));
 
 	/** Glyphs for the mod's own notices. */
 	private static final StyleSpriteSource SYSTEM_ICON_FONT =
 			new StyleSpriteSource.Font(Identifier.of("wynnbridge", "system_icon"));
 
-	private static final StyleSpriteSource SYSTEM_BADGE_FONT =
-			new StyleSpriteSource.Font(Identifier.of("wynnbridge", "system_badge"));
+	private static final int PILL_LEFT_CAP = 0xE060;
+	private static final int PILL_RIGHT_CAP = 0xE062;
+	private static final int PILL_LETTER_BASE = 0xE030;
+	private static final int PILL_FILL = 0xCFFFF;
+	private static final int PILL_ALPHABET_SIZE = 26;
 
 	private static final String ICON = "\uE001";
-	private static final String BADGE = "\uE000";
 	private static final String MAIL_ICON = "\uE004";
-	private static final String MAIL_BADGE = "\uE003";
 	private static final String SYSTEM_ICON = "\uE008";
-	private static final String SYSTEM_BADGE = "\uE007";
 
 	/** Zero-width glyph with a negative advance, used to nudge the line left. */
 	private static final StyleSpriteSource SHIFT_FONT =
@@ -167,7 +164,8 @@ public final class ChatBridgeHooks {
 		for (BridgeProtocol.Embed embed : embeds) {
 			appendPart(body, embedText(embed, messageColor));
 		}
-		themedLine(ICON_FONT, ICON, BADGE_FONT, BADGE, TextColor.fromRgb(messageColor),
+		TextColor badgeColor = TextColor.fromRgb(messageColor);
+		themedLine(ICON_FONT, ICON, "bridge", badgeColor, badgeColor,
 				" " + author + ": ", nameColor, body);
 	}
 
@@ -272,7 +270,7 @@ public final class ChatBridgeHooks {
 
 	/** The badge line with {@code heading}, a gap, then the wrapped body lines. */
 	private static void showMailBody(String heading, String content) {
-		themedLine(MAIL_ICON_FONT, MAIL_ICON, MAIL_BADGE_FONT, MAIL_BADGE,
+		themedLine(MAIL_ICON_FONT, MAIL_ICON, "mail", null, TextColor.fromRgb(MAIL_BRIGHT_COLOR),
 				" ", MAIL_COLOR, heading, MAIL_COLOR);
 		showMailBlank();
 
@@ -385,7 +383,7 @@ public final class ChatBridgeHooks {
 
 	/** A mail notice drawn in the mail theme. */
 	public static void showMailNotice(String text) {
-		themedLine(MAIL_ICON_FONT, MAIL_ICON, MAIL_BADGE_FONT, MAIL_BADGE,
+		themedLine(MAIL_ICON_FONT, MAIL_ICON, "mail", null, TextColor.fromRgb(MAIL_BRIGHT_COLOR),
 				" ", MAIL_COLOR, text, MAIL_COLOR);
 	}
 
@@ -407,7 +405,8 @@ public final class ChatBridgeHooks {
 			suffix = " new mails!";
 		}
 
-		MutableText line = themedHead(MAIL_ICON_FONT, MAIL_ICON, MAIL_BADGE_FONT, MAIL_BADGE);
+		MutableText line = themedHead(MAIL_ICON_FONT, MAIL_ICON, "mail", null,
+				TextColor.fromRgb(MAIL_BRIGHT_COLOR));
 		line.append(Text.literal(" You have ").styled(style -> withChatFont(style.withColor(amber))));
 		line.append(Text.literal(count == 0 ? "no" : Integer.toString(count))
 				.styled(style -> withChatFont(style.withColor(bright))));
@@ -465,57 +464,54 @@ public final class ChatBridgeHooks {
 	}
 
 	/**
-	 * One themed chat line: shift, arrow, badge, then a prefix and the body text.
+	 * One themed chat line: shift, arrow, pill badge, then a prefix and body.
 	 * Notices pass a single space as the prefix, so they read as {@code badge text}.
 	 */
-	private static void themedLine(StyleSpriteSource iconFont, String icon,
-			StyleSpriteSource badgeFont, String badge,
-			String prefix, int prefixRgb, String body, int bodyRgb) {
-		themedLine(iconFont, icon, badgeFont, badge, null, prefix, prefixRgb, body, bodyRgb);
-	}
-
-	private static void themedLine(StyleSpriteSource iconFont, String icon,
-			StyleSpriteSource badgeFont, String badge, TextColor headColor,
+	private static void themedLine(StyleSpriteSource iconFont, String icon, String badge,
+			TextColor iconColor, TextColor badgeColor,
 			String prefix, int prefixRgb, MutableText body) {
-		MutableText line = themedHead(iconFont, icon, badgeFont, badge, headColor);
+		MutableText line = themedHead(iconFont, icon, badge, iconColor, badgeColor);
 		line.append(Text.literal(prefix).styled(style -> withChatFont(style.withColor(TextColor.fromRgb(prefixRgb)))));
 		line.append(body);
 		post(line);
 	}
 
-	private static void themedLine(StyleSpriteSource iconFont, String icon,
-			StyleSpriteSource badgeFont, String badge, TextColor headColor,
+	private static void themedLine(StyleSpriteSource iconFont, String icon, String badge,
+			TextColor iconColor, TextColor badgeColor,
 			String prefix, int prefixRgb, String body, int bodyRgb) {
 		TextColor prefixColor = TextColor.fromRgb(prefixRgb);
 		TextColor bodyColor = TextColor.fromRgb(bodyRgb);
 
-		MutableText line = themedHead(iconFont, icon, badgeFont, badge, headColor);
+		MutableText line = themedHead(iconFont, icon, badge, iconColor, badgeColor);
 		line.append(Text.literal(prefix).styled(style -> withChatFont(style.withColor(prefixColor))));
 		line.append(Text.literal(body).styled(style -> withChatFont(style.withColor(bodyColor))));
 		post(line);
 	}
 
-	/** Shift, arrow and badge: the unstyled glyph run every themed line starts with. */
+	/** Shift, arrow and pill badge: the glyph run every themed line starts with. */
 	private static MutableText themedHead(StyleSpriteSource iconFont, String icon,
-			StyleSpriteSource badgeFont, String badge) {
-		return themedHead(iconFont, icon, badgeFont, badge, null);
-	}
-
-	/**
-	 * The same head, optionally tinted. The arrow and bridge badge textures are
-	 * white/grey masks, so the tint colour is the colour they render in; mail and
-	 * system glyphs pass no colour and keep their baked-in textures.
-	 */
-	private static MutableText themedHead(StyleSpriteSource iconFont, String icon,
-			StyleSpriteSource badgeFont, String badge, TextColor glyphColor) {
-		// The root must stay unstyled: a style on the root is inherited by the
-		// appended siblings, which would draw the whole line in the badge font.
+			String badge, TextColor iconColor, TextColor badgeColor) {
 		MutableText line = Text.empty();
 		line.append(Text.literal(SHIFT).styled(style -> style.withFont(SHIFT_FONT)));
-		line.append(Text.literal(icon).styled(style -> tinted(style.withFont(iconFont), glyphColor)));
+		line.append(Text.literal(icon).styled(style -> tinted(style.withFont(iconFont), iconColor)));
 		line.append(Text.literal(BADGE_PULL).styled(style -> style.withFont(SHIFT_FONT)));
-		line.append(Text.literal(badge).styled(style -> tinted(style.withFont(badgeFont), glyphColor)));
+		line.append(Text.literal(pillLabel(badge))
+				.styled(style -> tinted(style.withFont(PILL_FONT), badgeColor)));
 		return line;
+	}
+
+	/** Build a Wynncraft pill-font label from its cap, fill, and lowercase letter glyphs. */
+	static String pillLabel(String label) {
+		StringBuilder out = new StringBuilder();
+		out.appendCodePoint(PILL_LEFT_CAP).appendCodePoint(PILL_FILL);
+		for (int i = 0; i < label.length(); i++) {
+			int letter = Character.toLowerCase(label.charAt(i)) - 'a';
+			if (letter >= 0 && letter < PILL_ALPHABET_SIZE) {
+				out.appendCodePoint(PILL_LETTER_BASE + letter).appendCodePoint(PILL_FILL);
+			}
+		}
+		out.appendCodePoint(PILL_RIGHT_CAP);
+		return out.toString();
 	}
 
 	private static Style tinted(Style style, TextColor color) {
@@ -524,7 +520,7 @@ public final class ChatBridgeHooks {
 
 	/** A notice from the mod itself, drawn on the SYSTEM badge. */
 	public static void showSystem(String message) {
-		themedLine(SYSTEM_ICON_FONT, SYSTEM_ICON, SYSTEM_BADGE_FONT, SYSTEM_BADGE,
+		themedLine(SYSTEM_ICON_FONT, SYSTEM_ICON, "system", null, TextColor.fromRgb(SYSTEM_COLOR),
 				" ", SYSTEM_COLOR, sentence(message), SYSTEM_COLOR);
 	}
 
