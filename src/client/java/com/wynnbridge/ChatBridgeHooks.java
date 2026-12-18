@@ -152,24 +152,25 @@ public final class ChatBridgeHooks {
 	private static MutableText embedText(BridgeProtocol.Embed embed, int color) {
 		MutableText text = Text.empty();
 		if (!embed.author().isEmpty()) {
-			appendPart(text, colored(embed.author(), color));
+			appendPart(text, linkify(embed.author(), color));
 		}
 		if (!embed.title().isEmpty()) {
-			MutableText title = embed.url().isEmpty()
-					? colored(embed.title(), color) : link(embed.title(), embed.url(), color);
-			appendPart(text, title);
-		} else if (!embed.url().isEmpty()) {
-			appendPart(text, link(embed.url(), embed.url(), color));
+			appendPart(text, colored(embed.title(), color));
+		}
+		if (!embed.url().isEmpty()) {
+			appendPart(text, link(embed.url(), color));
 		}
 		if (!embed.description().isEmpty()) {
 			appendPart(text, linkify(embed.description(), color));
 		}
 		for (BridgeProtocol.EmbedField field : embed.fields()) {
 			String label = field.name().isEmpty() ? "" : field.name() + ": ";
-			appendPart(text, colored(label + field.value(), color));
+			MutableText value = colored(label, color);
+			value.append(linkify(field.value(), color));
+			appendPart(text, value);
 		}
 		if (!embed.footer().isEmpty()) {
-			appendPart(text, colored(embed.footer(), color));
+			appendPart(text, linkify(embed.footer(), color));
 		}
 		return text;
 	}
@@ -184,9 +185,10 @@ public final class ChatBridgeHooks {
 		target.append(part);
 	}
 
-	private static final Pattern LINK_PATTERN = Pattern.compile("https?://\\S+");
+	private static final String LINK_LABEL = "[random link]";
+	private static final Pattern LINK_PATTERN = Pattern.compile("https://\\S+", Pattern.CASE_INSENSITIVE);
 
-	/** Clickable http(s) URLs in relayed text and embed descriptions. */
+	/** Clickable HTTPS URLs in relayed text and embed content. */
 	private static MutableText linkify(String content, int color) {
 		MutableText out = Text.empty();
 		if (content == null || content.isEmpty()) {
@@ -199,7 +201,7 @@ public final class ChatBridgeHooks {
 				out.append(colored(content.substring(last, matcher.start()), color));
 			}
 			String url = matcher.group();
-			out.append(link(url, url, color));
+			out.append(link(url, color));
 			last = matcher.end();
 		}
 		if (last < content.length()) {
@@ -213,15 +215,21 @@ public final class ChatBridgeHooks {
 		return Text.literal(text).styled(style -> withChatFont(style.withColor(TextColor.fromRgb(color))));
 	}
 
-	private static MutableText link(String label, String url, int color) {
-		Style style = withChatFont(Style.EMPTY.withColor(TextColor.fromRgb(color)).withUnderline(true));
+	private static MutableText link(String url, int color) {
+		URI uri;
 		try {
-			style = style.withClickEvent(new ClickEvent.OpenUrl(URI.create(url)));
-			style = style.withHoverEvent(new HoverEvent.ShowText(Text.literal("Open " + url)));
+			uri = URI.create(url);
 		} catch (IllegalArgumentException ignored) {
-			// Leave the label as plain text when the URL is not a valid URI.
+			return colored(url, color);
 		}
-		return Text.literal(label).setStyle(style);
+		if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+			return colored(url, color);
+		}
+
+		Style style = withChatFont(Style.EMPTY.withColor(TextColor.fromRgb(color)).withUnderline(true));
+		style = style.withClickEvent(new ClickEvent.OpenUrl(uri));
+		style = style.withHoverEvent(new HoverEvent.ShowText(Text.literal("Open " + url)));
+		return Text.literal(LINK_LABEL).setStyle(style);
 	}
 
 	/** A read mail: {@code sender: "title"} on one line, a gap, then the body. */
