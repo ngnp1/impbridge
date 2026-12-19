@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.google.gson.JsonObject;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class BridgeProtocolTest {
@@ -52,6 +53,37 @@ class BridgeProtocolTest {
 		assertEquals("Status", embed.fields().get(0).name());
 		assertEquals("Ready", embed.fields().get(0).value());
 		assertEquals("Footer", embed.footer());
+	}
+
+	@Test
+	void readsOnlyHttpsDiscordCdnImageUrls() {
+		String imageUrl = "https://cdn.discordapp.com/attachments/1/2/image.png?ex=abc&hm=def";
+		JsonObject payload = BridgeProtocol.parse("""
+				{"op":"chat","images":[
+				  "%s",
+				  "http://cdn.discordapp.com/attachments/1/2/not-secure.png",
+				  "https://cdn.discordapp.com.attacker.example/image.png",
+				  "https://example.com/image.png"
+				]}
+				""".formatted(imageUrl)).payload();
+
+		assertEquals(List.of(imageUrl), BridgeProtocol.imageUrls(payload));
+	}
+
+	@Test
+	void limitsTheNumberOfImageLinks() {
+		StringBuilder images = new StringBuilder("{\"op\":\"chat\",\"images\":[");
+		for (int i = 0; i < BridgeProtocol.MAX_IMAGE_LINKS + 2; i++) {
+			if (i > 0) {
+				images.append(',');
+			}
+			images.append("\"https://cdn.discordapp.com/attachments/1/2/")
+					.append(i).append(".png\"");
+		}
+		images.append("]}");
+
+		assertEquals(BridgeProtocol.MAX_IMAGE_LINKS,
+				BridgeProtocol.imageUrls(BridgeProtocol.parse(images.toString()).payload()).size());
 	}
 
 	@Test

@@ -4,12 +4,16 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Small, defensive decoder for inbound bridge frames. */
 final class BridgeProtocol {
 	static final int MAX_FRAME_CHARS = 65_536;
+	static final int MAX_IMAGE_LINKS = 10;
+	private static final int MAX_IMAGE_URL_CHARS = 2_048;
+	private static final String DISCORD_IMAGE_CDN_HOST = "cdn.discordapp.com";
 
 	record Frame(String operation, JsonObject payload) {
 	}
@@ -42,6 +46,44 @@ final class BridgeProtocol {
 			return operation.isBlank() ? null : new Frame(operation, payload);
 		} catch (RuntimeException e) {
 			return null;
+		}
+	}
+
+	/** Reads a bounded number of validated Discord image attachment URLs from a chat frame. */
+	static List<String> imageUrls(JsonObject payload) {
+		if (payload == null || !payload.has("images") || !payload.get("images").isJsonArray()) {
+			return List.of();
+		}
+
+		List<String> urls = new ArrayList<>();
+		for (JsonElement element : payload.getAsJsonArray("images")) {
+			if (urls.size() >= MAX_IMAGE_LINKS) {
+				break;
+			}
+			if (element != null && element.isJsonPrimitive()
+					&& element.getAsJsonPrimitive().isString()) {
+				String url = element.getAsString();
+				if (url.length() <= MAX_IMAGE_URL_CHARS && isDiscordImageUrl(url)) {
+					urls.add(url);
+				}
+			}
+		}
+		return List.copyOf(urls);
+	}
+
+	static boolean isDiscordImageUrl(String value) {
+		if (value == null || value.length() > MAX_IMAGE_URL_CHARS) {
+			return false;
+		}
+		try {
+			URI uri = URI.create(value);
+			return "https".equalsIgnoreCase(uri.getScheme())
+					&& DISCORD_IMAGE_CDN_HOST.equalsIgnoreCase(uri.getHost())
+					&& uri.getRawUserInfo() == null
+					&& (uri.getPort() == -1 || uri.getPort() == 443)
+					&& uri.getRawFragment() == null;
+		} catch (IllegalArgumentException e) {
+			return false;
 		}
 	}
 

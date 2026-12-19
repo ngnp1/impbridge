@@ -452,13 +452,15 @@ public final class BridgeSocket {
 					String author = text(payload, "author");
 					String content = DiscordText.customEmojiAsText(text(payload, "content"));
 					List<BridgeProtocol.Embed> embeds = BridgeProtocol.embeds(payload);
+					List<String> images = BridgeProtocol.imageUrls(payload);
 					if (config.debugChat) {
-						WynnBridgeClient.LOGGER.info("discord -> game: {}: {} ({} embed(s))",
-								author, content, embeds.size());
+						WynnBridgeClient.LOGGER.info("discord -> game: {}: {} ({} embed(s), {} image(s))",
+								author, content, embeds.size(), images.size());
 					}
-					if (config.showDiscordChat && (!content.isEmpty() || !embeds.isEmpty())) {
+					if (config.showDiscordChat
+							&& (!content.isEmpty() || !embeds.isEmpty() || !images.isEmpty())) {
 						ChatBridgeHooks.showDiscordChat(config.chatNameColorRgb(), config.chatColorRgb(),
-								author, content, embeds);
+								author, content, embeds, images);
 					}
 				}
 				case "titles" -> {

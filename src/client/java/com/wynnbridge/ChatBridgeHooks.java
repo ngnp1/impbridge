@@ -139,10 +139,13 @@ public final class ChatBridgeHooks {
 
 	/** A bridge line: name, text and glyphs each follow their configured colour. */
 	public static void showDiscordChat(int nameColor, int messageColor, String author, String content,
-			List<BridgeProtocol.Embed> embeds) {
+			List<BridgeProtocol.Embed> embeds, List<String> images) {
 		MutableText body = linkify(content, messageColor);
 		for (BridgeProtocol.Embed embed : embeds) {
 			appendPart(body, embedText(embed, messageColor));
+		}
+		for (String image : images) {
+			appendPart(body, imageLink(image, messageColor));
 		}
 		TextColor badgeColor = TextColor.fromRgb(messageColor);
 		themedLine("bridge", badgeColor, badgeColor,
@@ -186,6 +189,7 @@ public final class ChatBridgeHooks {
 	}
 
 	private static final String LINK_LABEL = "[random link]";
+	private static final String IMAGE_LINK_LABEL = "[random image]";
 	private static final Pattern LINK_PATTERN = Pattern.compile("https://\\S+", Pattern.CASE_INSENSITIVE);
 
 	/** Clickable HTTPS URLs in relayed text and embed content. */
@@ -216,6 +220,15 @@ public final class ChatBridgeHooks {
 	}
 
 	private static MutableText link(String url, int color) {
+		return clickableUrl(url, LINK_LABEL, color);
+	}
+
+	private static MutableText imageLink(String url, int color) {
+		return BridgeProtocol.isDiscordImageUrl(url)
+				? clickableUrl(url, IMAGE_LINK_LABEL, color) : colored(url, color);
+	}
+
+	private static MutableText clickableUrl(String url, String label, int color) {
 		URI uri;
 		try {
 			uri = URI.create(url);
@@ -229,7 +242,7 @@ public final class ChatBridgeHooks {
 		Style style = withChatFont(Style.EMPTY.withColor(TextColor.fromRgb(color)).withUnderline(true));
 		style = style.withClickEvent(new ClickEvent.OpenUrl(uri));
 		style = style.withHoverEvent(new HoverEvent.ShowText(Text.literal("Open " + url)));
-		return Text.literal(LINK_LABEL).setStyle(style);
+		return Text.literal(label).setStyle(style);
 	}
 
 	/** A read mail: {@code sender: "title"} on one line, a gap, then the body. */
