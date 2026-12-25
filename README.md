@@ -19,8 +19,9 @@ A client-side Fabric mod for Minecraft 1.21.11 that connects Wynncraft guild cha
 
 ## Requirements
 
-- Minecraft 1.21.11
+- Minecraft 1.21.11 for the main build, or Minecraft 26.4.x for the separate compatibility build
 - Fabric Loader and Fabric API
+- Java 21 for 1.21.11; Java 25 for 26.4.x
 - Guild-provided bridge access
 
 ## Installation
@@ -34,4 +35,14 @@ Install the latest release jar into your Fabric `mods` folder. Guild staff provi
 ./gradlew build
 ```
 
-The jar is written to `build/libs/`.
+The 1.21.11 jar is written to `build/libs/`.
+
+### Minecraft 26.4.x
+
+A separate Mojang-mapped source set and Gradle project lives in `versions/26.4`; it builds its own jar and does not change the 1.21.11 artifact. Run from the `mod` directory:
+
+```bash
+./gradlew -p versions/26.4 clean build
+```
+
+The 26.4.x jar is written to `versions/26.4/build/libs/`. It requires Java 25.

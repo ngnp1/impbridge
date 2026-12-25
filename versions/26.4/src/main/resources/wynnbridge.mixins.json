@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.wynnbridge.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+
+    "EntityRendererNameTagMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
